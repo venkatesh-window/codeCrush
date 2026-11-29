@@ -5,7 +5,7 @@ services:
     plan: free
     region: singapore
     healthCheckPath: /api/v1/health
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @codecrush/shared build && pnpm --filter @codecrush/api exec prisma generate && pnpm --filter @codecrush/api build && pnpm --filter @codecrush/api build:seed
+    buildCommand: npm install -g pnpm@12.23.0 && pnpm install --frozen-lockfile && pnpm --filter @codecrush/shared build && pnpm --filter @codecrush/api exec prisma generate && pnpm --filter @codecrush/api build && pnpm --filter @codecrush/api build:seed
     startCommand: pnpm --filter @codecrush/api exec prisma migrate deploy && SEED_INCLUDE_DEMO=false pnpm --filter @codecrush/api db:seed:prod -- --if-empty && pnpm --filter @codecrush/api start
     envVars:
       - key: NODE_VERSION
