@@ -1,4 +1,8 @@
 import '@testing-library/jest-dom/vitest';
+import { configure } from '@testing-library/react';
+
+// React.lazy page imports can take >1000ms to transform under parallel monorepo test runs.
+configure({ asyncUtilTimeout: 4000 });
 
 class MockIntersectionObserver implements IntersectionObserver {
   readonly root: Element | Document | null = null;
