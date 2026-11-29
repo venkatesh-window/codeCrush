@@ -1,0 +1,7 @@
+{
+  "extends": "@codecrush/config/tsconfig/react",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": ["src"]
+}

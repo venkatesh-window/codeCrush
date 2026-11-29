@@ -1,0 +1,155 @@
+name: Deploy Production (Requires Manual Approval)
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Immutable Git SHA or release tag to deploy'
+        required: true
+        type: string
+      create_rds_snapshot:
+        description: 'Create manual RDS pre-deployment snapshot before migrations'
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ap-south-1
+
+jobs:
+  verify-before-release:
+    name: Pre-Release Quality & Security Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.15.0'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm --filter @codecrush/api exec prisma validate
+      - run: pnpm --filter @codecrush/api exec prisma generate
+      - run: pnpm build && pnpm typecheck && pnpm lint && pnpm test
+      - run: pnpm audit --prod --audit-level=high
+
+  deploy-production:
+    name: Production Rollout (Protected Environment)
+    runs-on: ubuntu-latest
+    needs: verify-before-release
+    # Configure required reviewers in GitHub Repository -> Settings -> Environments -> production
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.PROD_AWS_OIDC_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build & Trivy-scan production runner image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: runner
+          load: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ vars.PROD_ECR_REPOSITORY }}:${{ inputs.image_tag }}
+
+      - name: Fail release on Critical/High OS container CVEs
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: ${{ steps.ecr.outputs.registry }}/${{ vars.PROD_ECR_REPOSITORY }}:${{ inputs.image_tag }}
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Push production runner & migrator images to ECR
+        run: |
+          docker push "${{ steps.ecr.outputs.registry }}/${{ vars.PROD_ECR_REPOSITORY }}:${{ inputs.image_tag }}"
+          docker build -f apps/api/Dockerfile --target migrator -t "${{ steps.ecr.outputs.registry }}/${{ vars.PROD_ECR_REPOSITORY }}:migrator-${{ inputs.image_tag }}" .
+          docker push "${{ steps.ecr.outputs.registry }}/${{ vars.PROD_ECR_REPOSITORY }}:migrator-${{ inputs.image_tag }}"
+
+      - name: Optional pre-migration manual RDS snapshot
+        if: inputs.create_rds_snapshot
+        run: |
+          set -euo pipefail
+          SNAP_ID="codecrush-pre-release-$(date -u +%Y%m%d%H%M%S)"
+          aws rds create-db-snapshot --db-instance-identifier "${{ vars.PROD_RDS_INSTANCE_ID }}" --db-snapshot-identifier "$SNAP_ID"
+          aws rds wait db-snapshot-available --db-snapshot-identifier "$SNAP_ID"
+
+      - name: Run exactly-once controlled Prisma production migration
+        run: |
+          set -euo pipefail
+          TASK_ARN=$(aws ecs run-task \
+            --cluster "${{ vars.PROD_ECS_CLUSTER }}" \
+            --task-definition "${{ vars.PROD_MIGRATOR_TASK_DEF }}" \
+            --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=[${{ vars.PROD_PRIVATE_SUBNETS }}],securityGroups=[${{ vars.PROD_ECS_SECURITY_GROUP }}],assignPublicIp=DISABLED}" \
+            --query 'tasks[0].taskArn' --output text)
+          aws ecs wait tasks-stopped --cluster "${{ vars.PROD_ECS_CLUSTER }}" --tasks "$TASK_ARN"
+          EXIT_CODE=$(aws ecs describe-tasks --cluster "${{ vars.PROD_ECS_CLUSTER }}" --tasks "$TASK_ARN" --query 'tasks[0].containers[0].exitCode' --output text)
+          if [ "$EXIT_CODE" != "0" ]; then
+            echo "Production migration task failed (exit $EXIT_CODE). Aborting ECS rollout without automatic SQL rollback."
+            exit 1
+          fi
+
+      - name: Roll out ECS API & Worker services cleanly
+        run: |
+          set -euo pipefail
+          aws ecs update-service --cluster "${{ vars.PROD_ECS_CLUSTER }}" --service "${{ vars.PROD_API_SERVICE }}" --force-new-deployment
+          aws ecs update-service --cluster "${{ vars.PROD_ECS_CLUSTER }}" --service "${{ vars.PROD_WORKER_SERVICE }}" --force-new-deployment
+          aws ecs wait services-stable --cluster "${{ vars.PROD_ECS_CLUSTER }}" --services "${{ vars.PROD_API_SERVICE }}" "${{ vars.PROD_WORKER_SERVICE }}"
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.15.0'
+          cache: 'pnpm'
+
+      - name: Build production frontend bundle
+        env:
+          VITE_API_BASE_URL: ${{ vars.PROD_API_PUBLIC_URL }}
+          VITE_APP_ENV: production
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @codecrush/shared build
+          pnpm --filter @codecrush/ui build
+          pnpm --filter @codecrush/web build
+
+      - name: Deploy static assets to S3 & invalidate CloudFront
+        run: |
+          set -euo pipefail
+          aws s3 sync apps/web/dist/assets "s3://${{ vars.PROD_FRONTEND_BUCKET }}/assets" \
+            --delete \
+            --cache-control "public, max-age=31536000, immutable"
+          aws s3 cp apps/web/dist/index.html "s3://${{ vars.PROD_FRONTEND_BUCKET }}/index.html" \
+            --cache-control "public, max-age=60, must-revalidate" \
+            --content-type "text/html; charset=utf-8"
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ vars.PROD_CLOUDFRONT_ID }}" \
+            --paths "/index.html" "/"
+
+      - name: Production health & security header smoke check
+        run: |
+          set -euo pipefail
+          curl -fsS "${{ vars.PROD_API_PUBLIC_URL }}/api/v1/health" | grep '"status":"ok"'
+          curl -fsS -I "${{ vars.PROD_APP_PUBLIC_URL }}/privacy" | grep -i "strict-transport-security"

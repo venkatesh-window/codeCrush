@@ -1,0 +1,1089 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum Platform {
+  LEETCODE
+  CODEFORCES
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum LevelStatus {
+  LOCKED
+  UNLOCKED
+  IN_PROGRESS
+  COMPLETED
+  CURRENT
+}
+
+enum WorldTheme {
+  VALLEY
+  MOUNTAINS
+  FOREST
+  KINGDOM
+  CASTLE
+}
+
+enum RevisionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum ImportSourceFormat {
+  CSV
+  JSON
+}
+
+enum ImportBatchStatus {
+  VALIDATED
+  COMMITTED
+  FAILED
+}
+
+enum PlatformConnectionStatus {
+  NOT_CONNECTED
+  LINKED_UNVERIFIED
+  VERIFIED
+  NEEDS_RECONNECT
+  DISCONNECTED
+}
+
+enum PlatformSyncStatus {
+  NEVER_SYNCED
+  SUCCESS
+  FAILED
+  RATE_LIMITED
+  INVALID_HANDLE
+}
+
+enum ChallengeLaunchStatus {
+  ACTIVE
+  COMPLETED
+  EXPIRED
+  CANCELLED
+}
+
+enum VerificationMethod {
+  CODEFORCES_API
+  LEETCODE_USER_CONFIRMATION
+}
+
+enum CompletionVerificationStatus {
+  PLATFORM_VERIFIED
+  USER_CONFIRMED
+  REJECTED
+}
+
+enum XPTransactionType {
+  PROBLEM_COMPLETION
+  LEVEL_COMPLETION
+  DAILY_ACTIVITY
+  STREAK_MILESTONE
+  ACHIEVEMENT_REWARD
+  COMPETITION_REWARD
+  ADMIN_ADJUSTMENT
+  REVERSAL
+}
+
+enum AchievementCategory {
+  PROBLEMS
+  LEVELS
+  WORLDS
+  STREAKS
+  PLATFORMS
+  XP
+  MASTERY
+  COMPETITION
+}
+
+enum ReconciliationDiscrepancyStatus {
+  OPEN
+  RESOLVED
+}
+
+enum ProfileVisibility {
+  PUBLIC
+  FRIENDS_ONLY
+  PRIVATE
+}
+
+enum FriendRequestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+enum SocialActivityType {
+  LEVEL_COMPLETED
+  ACHIEVEMENT_UNLOCKED
+  XP_TIER_REACHED
+  STREAK_MILESTONE
+  WORLD_COMPLETED
+  COMPETITION_FINISHED
+}
+
+enum CompetitionVisibility {
+  PUBLIC
+  PRIVATE
+  FRIENDS_ONLY
+}
+
+enum CompetitionStatus {
+  DRAFT
+  SCHEDULED
+  REGISTRATION_OPEN
+  LIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum CompetitionVerificationPolicy {
+  CODEFORCES_VERIFIED
+  LEETCODE_HONOR_SYSTEM
+  UNRANKED_PRACTICE
+}
+
+enum CompetitionParticipantStatus {
+  REGISTERED
+  JOINED
+  WITHDRAWN
+  DISQUALIFIED
+}
+
+enum CompetitionAttemptStatus {
+  PENDING
+  ACCEPTED
+  WRONG_ANSWER
+  REJECTED
+}
+
+enum TournamentStatus {
+  DRAFT
+  PUBLISHED
+  LIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum UserNotificationType {
+  FRIEND_REQUEST_RECEIVED
+  FRIEND_REQUEST_ACCEPTED
+  COMPETITION_PUBLISHED
+  COMPETITION_REGISTRATION_CONFIRMED
+  COMPETITION_STARTING_SOON
+  COMPETITION_COMPLETED
+  TOURNAMENT_ADVANCEMENT
+  TOURNAMENT_RESULT_PUBLISHED
+  ACHIEVEMENT_UNLOCKED
+  FRIEND_MILESTONE
+}
+
+enum ModerationReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+enum AccountActionTokenPurpose {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+  EMAIL_CHANGE
+}
+
+model User {
+  id                         String            @id @default(cuid())
+  username                   String            @unique
+  displayName                String?
+  email                      String?           @unique
+  emailVerifiedAt            DateTime?
+  pendingEmail               String?
+  passwordHash               String?
+  role                       UserRole          @default(USER)
+  avatar                     String            @default("compass-fox")
+  avatarUrl                  String?
+  avatarStorageKey           String?
+  bio                        String?
+  totalXP                    Int               @default(0)
+  currentLevel               Int               @default(1)
+  completedLevels            Int               @default(0)
+  streakDays                 Int               @default(0)
+  timezone                   String            @default("Asia/Kolkata")
+  dailyGoalTarget            Int               @default(1)
+  gameCompletedAt            DateTime?
+  profileVisibility          ProfileVisibility @default(PUBLIC)
+  showOnLeaderboard          Boolean           @default(true)
+  shareActivityFeed          Boolean           @default(true)
+  hiddenActivityTypesJson    Json?
+  notificationPrefsJson      Json?
+  isCompetitionSuspended     Boolean           @default(false)
+  competitionSuspendedReason String?
+  isDemo                     Boolean           @default(false)
+  deletionRequestedAt        DateTime?
+  deletedAt                  DateTime?
+  createdAt                  DateTime          @default(now())
+  updatedAt                  DateTime          @updatedAt
+
+  sessions                    UserSession[]
+  accountActionTokens         AccountActionToken[]
+  levelProgress               UserLevelProgress[]
+  problemCompletions          UserProblemCompletion[]
+  createdRevisions            LevelRevision[]          @relation("LevelRevisionCreatedBy")
+  publishedRevisions          LevelRevision[]          @relation("LevelRevisionPublishedBy")
+  importBatches               ProblemImportBatch[]     @relation("ImportUploadedBy")
+  auditLogs                   AdminAuditLog[]          @relation("AdminAuditActor")
+  platformAccounts            PlatformAccount[]
+  challengeLaunches           ChallengeLaunch[]
+  extensionPairingCodes       ExtensionPairingCode[]
+  extensionSessions           ExtensionSession[]
+  xpTransactions              XPTransaction[]
+  userStreak                  UserStreak?
+  dailyActivities             DailyActivity[]
+  userAchievements            UserAchievement[]
+  rewardNotifications         RewardNotification[]
+  reconciliationDiscrepancies ProgressionDiscrepancy[]
+  sentFriendRequests          FriendRequest[]          @relation("FriendRequestsSent")
+  receivedFriendRequests      FriendRequest[]          @relation("FriendRequestsReceived")
+  friendshipsAsA              Friendship[]             @relation("FriendshipsAsA")
+  friendshipsAsB              Friendship[]             @relation("FriendshipsAsB")
+  blocksInitiated             UserBlock[]              @relation("BlocksInitiated")
+  blocksReceived              UserBlock[]              @relation("BlocksReceived")
+  socialActivities            SocialActivityEvent[]
+  leaderboardSnapshots        LeaderboardSnapshot[]
+  competitionParticipants     CompetitionParticipant[]
+  competitionAttempts         CompetitionAttempt[]
+  competitionStandings        CompetitionStanding[]
+  createdCompetitions         Competition[]            @relation("CompetitionCreator")
+  createdTournaments          Tournament[]             @relation("TournamentCreator")
+  tournamentsWon              Tournament[]             @relation("TournamentChampion")
+  notifications               UserNotification[]
+  reportsSubmitted            SocialModerationReport[] @relation("ReportsSubmitted")
+  reportsReceived             SocialModerationReport[] @relation("ReportsReceived")
+
+  @@index([isDemo])
+  @@index([role])
+  @@index([deletedAt])
+  @@index([isDemo, showOnLeaderboard, totalXP])
+}
+
+model UserSession {
+  id               String    @id @default(cuid())
+  userId           String
+  refreshTokenHash String
+  userAgent        String?
+  ipPrefix         String?
+  expiresAt        DateTime
+  createdAt        DateTime  @default(now())
+  lastUsedAt       DateTime  @default(now())
+  revokedAt        DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model AccountActionToken {
+  id          String                    @id @default(cuid())
+  userId      String
+  purpose     AccountActionTokenPurpose
+  targetEmail String?
+  tokenHash   String                    @unique
+  expiresAt   DateTime
+  consumedAt  DateTime?
+  createdAt   DateTime                  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, consumedAt])
+  @@index([expiresAt])
+}
+
+model World {
+  id          String     @id
+  name        String
+  subtitle    String?
+  description String
+  theme       WorldTheme
+  startLevel  Int
+  endLevel    Int
+  badgeLabel  String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  levels Level[]
+}
+
+model Level {
+  id                  String     @id
+  levelNumber         Int        @unique
+  worldId             String
+  title               String
+  description         String?
+  difficulty          Difficulty
+  isMilestone         Boolean    @default(false)
+  xpReward            Int        @default(200)
+  focusTopic          String?
+  isPublished         Boolean    @default(false)
+  publishedRevisionId String?    @unique
+  draftRevisionId     String?    @unique
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  world             World                    @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  revisions         LevelRevision[]          @relation("LevelRevisions")
+  publishedRevision LevelRevision?           @relation("PublishedLevelRevision", fields: [publishedRevisionId], references: [id], onDelete: SetNull)
+  draftRevision     LevelRevision?           @relation("DraftLevelRevision", fields: [draftRevisionId], references: [id], onDelete: SetNull)
+  userProgress      UserLevelProgress[]
+  challengeLaunches ChallengeLaunch[]
+  completions       UserProblemCompletion[]
+  discrepancies     ProgressionDiscrepancy[]
+
+  @@index([worldId, levelNumber])
+  @@index([isPublished])
+}
+
+model LevelRevision {
+  id             String         @id @default(cuid())
+  levelId        String
+  revisionNumber Int
+  status         RevisionStatus @default(DRAFT)
+  title          String
+  description    String?
+  difficulty     Difficulty
+  focusTopic     String?
+  xpReward       Int            @default(200)
+  isMilestone    Boolean        @default(false)
+  changeNote     String?
+  createdById    String?
+  publishedById  String?
+  publishedAt    DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  level             Level                   @relation("LevelRevisions", fields: [levelId], references: [id], onDelete: Cascade)
+  publishedFor      Level?                  @relation("PublishedLevelRevision")
+  draftFor          Level?                  @relation("DraftLevelRevision")
+  createdBy         User?                   @relation("LevelRevisionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  publishedBy       User?                   @relation("LevelRevisionPublishedBy", fields: [publishedById], references: [id], onDelete: SetNull)
+  slots             LevelRevisionProblem[]
+  challengeLaunches ChallengeLaunch[]
+  completions       UserProblemCompletion[]
+
+  @@unique([levelId, revisionNumber])
+  @@index([levelId, status])
+}
+
+model Topic {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  problems ProblemTopic[]
+}
+
+model Problem {
+  id                 String     @id @default(cuid())
+  platform           Platform
+  title              String
+  externalProblemKey String
+  problemUrl         String
+  difficulty         Difficulty
+  platformRating     Int?
+  description        String?
+  isActive           Boolean    @default(true)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  topics              ProblemTopic[]
+  revisionSlots       LevelRevisionProblem[]
+  completions         UserProblemCompletion[]
+  challengeLaunches   ChallengeLaunch[]
+  competitionProblems CompetitionProblem[]
+
+  @@unique([platform, externalProblemKey])
+  @@index([platform])
+  @@index([difficulty])
+  @@index([isActive, platform, difficulty])
+  @@index([title])
+}
+
+model ProblemTopic {
+  problemId String
+  topicId   String
+
+  problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  topic   Topic   @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([problemId, topicId])
+  @@index([topicId])
+}
+
+model LevelRevisionProblem {
+  id         String   @id @default(cuid())
+  revisionId String
+  problemId  String
+  slotOrder  Int
+  createdAt  DateTime @default(now())
+
+  revision    LevelRevision           @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  problem     Problem                 @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  completions UserProblemCompletion[]
+
+  @@unique([revisionId, slotOrder])
+  @@unique([revisionId, problemId])
+  @@index([problemId])
+}
+
+model ProblemImportBatch {
+  id              String             @id @default(cuid())
+  uploadedById    String?
+  fileName        String
+  format          ImportSourceFormat
+  status          ImportBatchStatus  @default(VALIDATED)
+  totalRows       Int
+  validRows       Int
+  invalidRows     Int
+  duplicateRows   Int
+  importedCount   Int                @default(0)
+  skippedCount    Int                @default(0)
+  warningCount    Int                @default(0)
+  previewJson     Json
+  errorReportJson Json
+  createdAt       DateTime           @default(now())
+  committedAt     DateTime?
+
+  uploadedBy User? @relation("ImportUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([uploadedById, createdAt])
+}
+
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  summary    String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation("AdminAuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model UserLevelProgress {
+  id          String      @id @default(cuid())
+  userId      String
+  levelId     String
+  status      LevelStatus @default(LOCKED)
+  stars       Int         @default(0)
+  completedAt DateTime?
+  updatedAt   DateTime    @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  level Level @relation(fields: [levelId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, levelId])
+  @@index([userId, status])
+}
+
+model ChallengeLaunch {
+  id                 String                @id @default(cuid())
+  userId             String
+  problemId          String
+  levelId            String
+  levelRevisionId    String
+  platform           Platform
+  externalProblemKey String
+  launchedAt         DateTime              @default(now())
+  expiresAt          DateTime
+  status             ChallengeLaunchStatus @default(ACTIVE)
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+
+  user          User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem       Problem                 @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  level         Level                   @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  levelRevision LevelRevision           @relation(fields: [levelRevisionId], references: [id], onDelete: Restrict)
+  completions   UserProblemCompletion[]
+
+  @@index([userId, status, expiresAt])
+  @@index([userId, platform, externalProblemKey, status])
+  @@index([levelId, levelRevisionId])
+}
+
+model UserProblemCompletion {
+  id                     String                       @id @default(cuid())
+  userId                 String
+  problemId              String
+  levelRevisionProblemId String?
+  levelId                String?
+  levelRevisionId        String?
+  platform               Platform?
+  platformSubmissionId   String?
+  challengeLaunchId      String?
+  verificationMethod     VerificationMethod?
+  verificationStatus     CompletionVerificationStatus @default(PLATFORM_VERIFIED)
+  metadataJson           Json?
+  verified               Boolean                      @default(false)
+  submittedAt            DateTime?
+  verifiedAt             DateTime?
+  createdAt              DateTime                     @default(now())
+  solvedAt               DateTime                     @default(now())
+  updatedAt              DateTime                     @default(now()) @updatedAt
+
+  user                 User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem              Problem               @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  levelRevisionProblem LevelRevisionProblem? @relation(fields: [levelRevisionProblemId], references: [id], onDelete: SetNull)
+  level                Level?                @relation(fields: [levelId], references: [id], onDelete: SetNull)
+  levelRevision        LevelRevision?        @relation(fields: [levelRevisionId], references: [id], onDelete: SetNull)
+  challengeLaunch      ChallengeLaunch?      @relation(fields: [challengeLaunchId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, problemId])
+  @@unique([platform, platformSubmissionId])
+  @@index([userId, verificationStatus])
+  @@index([verificationStatus, userId, solvedAt])
+  @@index([levelRevisionProblemId])
+  @@index([challengeLaunchId])
+}
+
+model PlatformAccount {
+  id                        String                   @id @default(cuid())
+  userId                    String
+  platform                  Platform
+  platformUsername          String
+  normalizedUsername        String
+  connectionStatus          PlatformConnectionStatus @default(LINKED_UNVERIFIED)
+  profileUrl                String
+  displayName               String?
+  avatarUrl                 String?
+  currentRating             Int?
+  maximumRating             Int?
+  currentRank               String?
+  maximumRank               String?
+  lastOnlineAt              DateTime?
+  lastProfileSyncAt         DateTime?
+  lastSyncStatus            PlatformSyncStatus       @default(NEVER_SYNCED)
+  lastSuccessfulApiAt       DateTime?
+  lastFailedApiAt           DateTime?
+  lastErrorCategory         String?
+  lastErrorMessage          String?
+  lastProcessedSubmissionId BigInt?
+  lastSubmissionSyncAt      DateTime?
+  verifiedAt                DateTime?
+  createdAt                 DateTime                 @default(now())
+  updatedAt                 DateTime                 @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, platform])
+  @@index([platform, normalizedUsername])
+  @@index([userId])
+}
+
+model ExtensionPairingCode {
+  id         String    @id @default(cuid())
+  userId     String
+  codeHash   String    @unique
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model ExtensionSession {
+  id               String    @id @default(cuid())
+  userId           String
+  installationId   String
+  deviceName       String?
+  refreshTokenHash String
+  expiresAt        DateTime
+  lastUsedAt       DateTime  @default(now())
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, installationId])
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model CodeforcesProfileCache {
+  normalizedHandle  String    @id
+  handle            String
+  displayName       String?
+  avatarUrl         String?
+  currentRating     Int?
+  maximumRating     Int?
+  currentRank       String?
+  maximumRank       String?
+  lastOnlineAt      DateTime?
+  contestCount      Int       @default(0)
+  ratingHistoryJson Json?
+  isInvalidHandle   Boolean   @default(false)
+  lastErrorCategory String?
+  fetchedAt         DateTime  @default(now())
+  profileExpiresAt  DateTime
+  ratingExpiresAt   DateTime?
+  negativeExpiresAt DateTime?
+  updatedAt         DateTime  @updatedAt
+
+  @@index([profileExpiresAt])
+}
+
+model PlatformApiRateLimiter {
+  platform          Platform  @id
+  nextAvailableAt   DateTime  @default(now())
+  lastRequestAt     DateTime?
+  totalRequests     Int       @default(0)
+  consecutiveErrors Int       @default(0)
+  updatedAt         DateTime  @updatedAt
+}
+
+model GamificationConfig {
+  id                     String   @id @default("default")
+  easyProblemXP          Int      @default(10)
+  mediumProblemXP        Int      @default(20)
+  hardProblemXP          Int      @default(30)
+  levelCompletionBonusXP Int      @default(25)
+  dailyFirstCompletionXP Int      @default(5)
+  dailyGoalBonusXP       Int      @default(5)
+  dailyGoalOptionsJson   Json
+  streakMilestonesJson   Json
+  xpTiersJson            Json
+  starThresholdsJson     Json
+  updatedById            String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+}
+
+model XPTransaction {
+  id                    String            @id @default(cuid())
+  userId                String
+  amount                Int
+  transactionType       XPTransactionType
+  idempotencyKey        String            @unique
+  sourceCompletionId    String?
+  sourceLevelId         String?
+  sourceAchievementId   String?
+  sourceCompetitionId   String?
+  reversedTransactionId String?
+  description           String
+  metadata              Json?
+  createdAt             DateTime          @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@index([sourceCompletionId])
+  @@index([sourceLevelId])
+  @@index([sourceCompetitionId])
+  @@index([reversedTransactionId])
+}
+
+model UserStreak {
+  userId           String   @id
+  currentStreak    Int      @default(0)
+  longestStreak    Int      @default(0)
+  lastActivityDate String?
+  timezone         String   @default("Asia/Kolkata")
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model DailyActivity {
+  id                String   @id @default(cuid())
+  userId            String
+  activityDate      String
+  completedProblems Int      @default(0)
+  xpEarned          Int      @default(0)
+  goalTarget        Int      @default(1)
+  goalCompleted     Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, activityDate])
+  @@index([userId, activityDate])
+}
+
+model Achievement {
+  id           String              @id @default(cuid())
+  code         String              @unique
+  name         String
+  description  String
+  iconKey      String
+  category     AchievementCategory
+  targetValue  Int
+  rewardXP     Int                 @default(0)
+  isActive     Boolean             @default(true)
+  displayOrder Int                 @default(0)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  userAchievements UserAchievement[]
+
+  @@index([isActive, displayOrder])
+}
+
+model UserAchievement {
+  id            String    @id @default(cuid())
+  userId        String
+  achievementId String
+  progress      Int       @default(0)
+  isUnlocked    Boolean   @default(false)
+  unlockedAt    DateTime?
+  revokedAt     DateTime?
+  updatedAt     DateTime  @updatedAt
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@index([userId, isUnlocked])
+}
+
+model RewardNotification {
+  id                       String    @id @default(cuid())
+  userId                   String
+  eventKey                 String    @unique
+  levelId                  String?
+  levelNumber              Int?
+  starsEarned              Int       @default(0)
+  xpAwarded                Int       @default(0)
+  levelBonusXP             Int       @default(0)
+  unlockedNextLevelNumber  Int?
+  unlockedAchievementsJson Json?
+  isGameCompleted          Boolean   @default(false)
+  dismissedAt              DateTime?
+  createdAt                DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dismissedAt, createdAt])
+}
+
+model ProgressionDiscrepancy {
+  id           String                          @id @default(cuid())
+  userId       String
+  levelId      String
+  completionId String?
+  reason       String
+  status       ReconciliationDiscrepancyStatus @default(OPEN)
+  resolvedById String?
+  resolvedAt   DateTime?
+  createdAt    DateTime                        @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  level Level @relation(fields: [levelId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+}
+
+model FriendRequest {
+  id          String              @id @default(cuid())
+  senderId    String
+  receiverId  String
+  status      FriendRequestStatus @default(PENDING)
+  createdAt   DateTime            @default(now())
+  respondedAt DateTime?
+
+  sender   User @relation("FriendRequestsSent", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver User @relation("FriendRequestsReceived", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([senderId, receiverId, status])
+  @@index([receiverId, status, createdAt])
+  @@index([senderId, status, createdAt])
+}
+
+model Friendship {
+  id        String   @id @default(cuid())
+  userAId   String
+  userBId   String
+  createdAt DateTime @default(now())
+
+  userA User @relation("FriendshipsAsA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB User @relation("FriendshipsAsB", fields: [userBId], references: [id], onDelete: Cascade)
+
+  @@unique([userAId, userBId])
+  @@index([userAId])
+  @@index([userBId])
+}
+
+model UserBlock {
+  id        String   @id @default(cuid())
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  blocker User @relation("BlocksInitiated", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlocksReceived", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+model SocialActivityEvent {
+  id             String             @id @default(cuid())
+  userId         String
+  eventType      SocialActivityType
+  title          String
+  description    String
+  metadata       Json?
+  idempotencyKey String             @unique
+  createdAt      DateTime           @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([eventType, createdAt])
+}
+
+model SocialModerationReport {
+  id             String                 @id @default(cuid())
+  reporterId     String
+  reportedUserId String
+  competitionId  String?
+  category       String
+  reason         String
+  status         ModerationReportStatus @default(OPEN)
+  resolutionNote String?
+  reviewedById   String?
+  reviewedAt     DateTime?
+  createdAt      DateTime               @default(now())
+
+  reporter     User         @relation("ReportsSubmitted", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUser User         @relation("ReportsReceived", fields: [reportedUserId], references: [id], onDelete: Cascade)
+  competition  Competition? @relation(fields: [competitionId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([reportedUserId])
+}
+
+model LeaderboardMeta {
+  category             String    @id
+  isDirty              Boolean   @default(true)
+  lastComputedAt       DateTime?
+  totalEligiblePlayers Int       @default(0)
+  updatedAt            DateTime  @updatedAt
+}
+
+model LeaderboardSnapshot {
+  id              String   @id @default(cuid())
+  category        String
+  userId          String
+  score           Int
+  totalXP         Int
+  completedLevels Int
+  problemsSolved  Int
+  scoreReachedAt  DateTime
+  rank            Int
+  previousRank    Int?
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([category, userId])
+  @@index([category, rank])
+  @@index([category, score, completedLevels, problemsSolved, scoreReachedAt])
+}
+
+model Tournament {
+  id                  String                        @id @default(cuid())
+  title               String
+  slug                String                        @unique
+  description         String
+  status              TournamentStatus              @default(DRAFT)
+  visibility          CompetitionVisibility         @default(PUBLIC)
+  platform            Platform
+  verificationPolicy  CompetitionVerificationPolicy
+  advancementRuleJson Json?
+  rewardConfigJson    Json?
+  championUserId      String?
+  createdById         String?
+  publishedAt         DateTime?
+  finalizedAt         DateTime?
+  createdAt           DateTime                      @default(now())
+  updatedAt           DateTime                      @updatedAt
+
+  createdBy User?         @relation("TournamentCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  champion  User?         @relation("TournamentChampion", fields: [championUserId], references: [id], onDelete: SetNull)
+  rounds    Competition[]
+
+  @@index([status, createdAt])
+}
+
+model Competition {
+  id                   String                        @id @default(cuid())
+  title                String
+  slug                 String                        @unique
+  description          String
+  status               CompetitionStatus             @default(DRAFT)
+  visibility           CompetitionVisibility         @default(PUBLIC)
+  startAt              DateTime
+  endAt                DateTime
+  registrationOpensAt  DateTime
+  registrationClosesAt DateTime
+  durationMinutes      Int
+  maxParticipants      Int?
+  platform             Platform
+  verificationPolicy   CompetitionVerificationPolicy
+  scoringConfig        Json
+  rewardConfig         Json?
+  tournamentId         String?
+  roundNumber          Int?
+  roundName            String?
+  advanceCount         Int?
+  createdById          String?
+  publishedAt          DateTime?
+  cancelledAt          DateTime?
+  finalizedAt          DateTime?
+  cancelReason         String?
+  createdAt            DateTime                      @default(now())
+  updatedAt            DateTime                      @updatedAt
+
+  createdBy    User?                    @relation("CompetitionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  tournament   Tournament?              @relation(fields: [tournamentId], references: [id], onDelete: SetNull)
+  problems     CompetitionProblem[]
+  participants CompetitionParticipant[]
+  attempts     CompetitionAttempt[]
+  standings    CompetitionStanding[]
+  reports      SocialModerationReport[]
+
+  @@index([status, startAt])
+  @@index([visibility, status])
+  @@index([tournamentId, roundNumber])
+}
+
+model CompetitionProblem {
+  id                  String     @id @default(cuid())
+  competitionId       String
+  problemId           String
+  position            Int
+  points              Int
+  penaltyMinutes      Int        @default(10)
+  snapshotTitle       String
+  snapshotExternalKey String
+  snapshotUrl         String
+  snapshotPlatform    Platform
+  snapshotDifficulty  Difficulty
+  createdAt           DateTime   @default(now())
+
+  competition Competition          @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  problem     Problem              @relation(fields: [problemId], references: [id], onDelete: Restrict)
+  attempts    CompetitionAttempt[]
+
+  @@unique([competitionId, problemId])
+  @@unique([competitionId, position])
+  @@index([competitionId])
+}
+
+model CompetitionParticipant {
+  id            String                       @id @default(cuid())
+  competitionId String
+  userId        String
+  registeredAt  DateTime                     @default(now())
+  joinedAt      DateTime?
+  status        CompetitionParticipantStatus @default(REGISTERED)
+
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([competitionId, userId])
+  @@index([competitionId, status])
+  @@index([userId, status])
+}
+
+model CompetitionAttempt {
+  id                   String                       @id @default(cuid())
+  competitionId        String
+  competitionProblemId String
+  userId               String
+  platformSubmissionId String?
+  verificationMethod   VerificationMethod
+  verificationStrength CompletionVerificationStatus
+  resultStatus         CompetitionAttemptStatus
+  submittedAt          DateTime
+  verifiedAt           DateTime?
+  pointsAwarded        Int                          @default(0)
+  penaltyMinutes       Int                          @default(0)
+  createdAt            DateTime                     @default(now())
+
+  competition        Competition        @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  competitionProblem CompetitionProblem @relation(fields: [competitionProblemId], references: [id], onDelete: Cascade)
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([competitionId, platformSubmissionId])
+  @@index([competitionId, userId, competitionProblemId])
+  @@index([competitionId, submittedAt])
+}
+
+model CompetitionStanding {
+  id                   String                       @id @default(cuid())
+  competitionId        String
+  userId               String
+  totalPoints          Int                          @default(0)
+  solvedCount          Int                          @default(0)
+  totalPenalty         Int                          @default(0)
+  lastAcceptedAt       DateTime?
+  verificationCategory CompletionVerificationStatus
+  rank                 Int                          @default(0)
+  isDisqualified       Boolean                      @default(false)
+  disqualifyReason     String?
+  updatedAt            DateTime                     @updatedAt
+
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([competitionId, userId])
+  @@index([competitionId, rank])
+  @@index([competitionId, verificationCategory, totalPoints, solvedCount, totalPenalty])
+}
+
+model UserNotification {
+  id        String               @id @default(cuid())
+  userId    String
+  type      UserNotificationType
+  title     String
+  message   String
+  payload   Json?
+  dedupeKey String?              @unique
+  isRead    Boolean              @default(false)
+  createdAt DateTime             @default(now())
+  readAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+  @@index([userId, createdAt])
+}

@@ -1,0 +1,142 @@
+name: CI Verification & Container Security Scan
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-monorepo:
+    name: Format, Build, Typecheck, Lint, Test & Prisma Validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.15.0'
+          cache: 'pnpm'
+
+      - name: Install dependencies cleanly
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Validate Prisma schema
+        run: pnpm --filter @codecrush/api exec prisma validate
+
+      - name: Generate Prisma client
+        run: pnpm --filter @codecrush/api exec prisma generate
+
+      - name: Build all packages and apps
+        run: pnpm build
+
+      - name: Typecheck workspace
+        run: pnpm typecheck
+
+      - name: Lint workspace
+        run: pnpm lint
+
+      - name: Run all unit and integration tests
+        run: pnpm test
+
+      - name: Audit production dependencies (High/Critical)
+        run: pnpm audit --prod --audit-level=high
+
+      - name: Verify production Chrome Extension build
+        env:
+          VITE_API_BASE_URL: https://api.codecrush.example/api/v1
+        run: pnpm --filter @codecrush/extension package:store
+
+      - name: Upload extension package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: codecrush-extension-store-zip
+          path: apps/extension/release/*.zip
+          retention-days: 14
+
+  docker-and-trivy-scan:
+    name: Build API/Web Containers & Vulnerability Scan
+    runs-on: ubuntu-latest
+    needs: verify-monorepo
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build API production runner image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: runner
+          load: true
+          tags: codecrush-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan API container image with Trivy
+        uses: aquasecurity/trivy-action@0.30.0
+        with:
+          image-ref: codecrush-api:ci
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Build API migrator target image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          target: migrator
+          load: false
+          tags: codecrush-migrator:ci
+
+      - name: Build Web static verification container
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/web/Dockerfile
+          load: false
+          build-args: |
+            VITE_API_BASE_URL=https://api.codecrush.example
+          tags: codecrush-web:ci
+
+  terraform-check:
+    name: Terraform Format & Validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.9.8'
+
+      - name: Terraform fmt check
+        run: terraform fmt -check -recursive infra/terraform
+
+      - name: Validate Staging Terraform
+        working-directory: infra/terraform/environments/staging
+        run: terraform init -backend=false && terraform validate
+
+      - name: Validate Production Terraform
+        working-directory: infra/terraform/environments/production
+        run: terraform init -backend=false && terraform validate

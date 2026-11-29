@@ -1,0 +1,11 @@
+aws_region               = "ap-south-1"
+enable_custom_domain     = false
+route53_zone_id          = ""
+frontend_domain          = "staging.codecrush.example"
+api_domain               = "api-staging.codecrush.example"
+api_image_tag            = "latest"
+alert_email              = "ops@codecrush.example"
+db_multi_az              = false
+db_instance_class        = "db.t4g.micro"
+email_provider           = "none"
+monthly_budget_limit_usd = "40"

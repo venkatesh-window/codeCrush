@@ -1,0 +1,10 @@
+{
+  "extends": "@codecrush/config/tsconfig/node",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "baseUrl": "./",
+    "incremental": false,
+    "strictPropertyInitialization": false
+  },
+  "include": ["src", "prisma"]
+}

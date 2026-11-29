@@ -1,0 +1,208 @@
+:root {
+  /* Typography */
+  --font-display: 'Fredoka', 'Nunito', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Surfaces (Warm porcelain light canvas, never pure #fff) */
+  --surface-page: #faf8f4;
+  --surface-card: #ffffff;
+  --surface-elevated: #f3f0e8;
+  --surface-muted: #eae5da;
+  --surface-overlay: rgba(20, 24, 34, 0.56);
+
+  /* Ink / Text (Deep slate off-black, never pure #000) */
+  --text-primary: #1a2130;
+  --text-secondary: #4a5568;
+  --text-muted: #667085;
+  --text-inverse: #faf8f4;
+
+  /* Borders */
+  --border-subtle: #e4ded1;
+  --border-strong: #c8bfb0;
+
+  /* Semantic Actions */
+  --action-primary: #18a957;
+  --action-primary-hover: #14964c;
+  --action-primary-depth: #0f763b;
+  --action-primary-tint: #e3f9ec;
+
+  --action-accent: #ff7a1a;
+  --action-accent-hover: #ea690b;
+  --action-accent-depth: #c05204;
+  --action-accent-tint: #fff1e5;
+
+  --action-secondary: #ffffff;
+  --action-secondary-hover: #f5f2eb;
+  --action-secondary-depth: #d4ccc0;
+
+  --action-destructive: #dc2626;
+  --action-destructive-hover: #b91c1c;
+  --action-destructive-depth: #991b1b;
+  --action-destructive-tint: #fee2e2;
+
+  /* Feedback & Status */
+  --status-success: #16a34a;
+  --status-success-bg: #dcfce7;
+  --status-warning: #d97706;
+  --status-warning-bg: #fef3c7;
+  --status-info: #0284c7;
+  --status-info-bg: #e0f2fe;
+  --status-locked-bg: #e5e0d5;
+  --status-locked-ink: #6c727f;
+
+  /* Focus Ring */
+  --focus-ring: #0ea5e9;
+  --focus-ring-outer: rgba(14, 165, 233, 0.25);
+
+  /* Radii */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.875rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.75rem;
+  --radius-pill: 9999px;
+
+  /* Elevation */
+  --shadow-card: 0 2px 8px rgba(26, 33, 48, 0.06), 0 1px 2px rgba(26, 33, 48, 0.04);
+  --shadow-float: 0 14px 34px rgba(26, 33, 48, 0.14), 0 4px 12px rgba(26, 33, 48, 0.08);
+  --shadow-node: 0 6px 0 rgba(20, 24, 34, 0.16), 0 10px 18px rgba(20, 24, 34, 0.12);
+
+  /* Motion */
+  --duration-fast: 150ms;
+  --duration-base: 240ms;
+  --duration-moderate: 360ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* World Biome Palettes */
+  --biome-valley-sky: #e8f7ee;
+  --biome-valley-ground: #d1f0dd;
+  --biome-valley-path: #f5dfb4;
+  --biome-valley-path-edge: #c7a26b;
+  --biome-valley-accent: #18a957;
+
+  --biome-mountains-sky: #e6effc;
+  --biome-mountains-ground: #d3e2f7;
+  --biome-mountains-path: #e3e8f2;
+  --biome-mountains-path-edge: #7b90b2;
+  --biome-mountains-accent: #2563eb;
+
+  --biome-forest-sky: #e0f5f2;
+  --biome-forest-ground: #c6ece5;
+  --biome-forest-path: #d4e8d4;
+  --biome-forest-path-edge: #42856d;
+  --biome-forest-accent: #0d9488;
+
+  --biome-kingdom-sky: #f0eafc;
+  --biome-kingdom-ground: #e2d5fa;
+  --biome-kingdom-path: #f3e8ff;
+  --biome-kingdom-path-edge: #7c52b8;
+  --biome-kingdom-accent: #7c3aed;
+
+  --biome-castle-sky: #fdf0e6;
+  --biome-castle-ground: #f8deca;
+  --biome-castle-path: #fbe5d4;
+  --biome-castle-path-edge: #b45309;
+  --biome-castle-accent: #d97706;
+}
+
+[data-theme='dark'] {
+  --surface-page: #111622;
+  --surface-card: #1a2132;
+  --surface-elevated: #222b40;
+  --surface-muted: #2a344d;
+  --surface-overlay: rgba(5, 8, 15, 0.72);
+
+  --text-primary: #f4f6fb;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-inverse: #111622;
+
+  --border-subtle: #2c364f;
+  --border-strong: #465374;
+
+  --action-primary: #22c55e;
+  --action-primary-hover: #34d36f;
+  --action-primary-depth: #15803d;
+  --action-primary-tint: rgba(34, 197, 94, 0.16);
+
+  --action-accent: #fb923c;
+  --action-accent-hover: #fdba74;
+  --action-accent-depth: #c2410c;
+  --action-accent-tint: rgba(251, 146, 60, 0.18);
+
+  --action-secondary: #1e2638;
+  --action-secondary-hover: #283249;
+  --action-secondary-depth: #0e1320;
+
+  --action-destructive: #ef4444;
+  --action-destructive-hover: #f87171;
+  --action-destructive-depth: #b91c1c;
+  --action-destructive-tint: rgba(239, 68, 68, 0.18);
+
+  --status-success: #4ade80;
+  --status-success-bg: rgba(34, 197, 94, 0.18);
+  --status-warning: #fbbf24;
+  --status-warning-bg: rgba(245, 158, 11, 0.18);
+  --status-info: #38bdf8;
+  --status-info-bg: rgba(56, 189, 248, 0.18);
+  --status-locked-bg: #252e42;
+  --status-locked-ink: #94a3b8;
+
+  --focus-ring: #38bdf8;
+  --focus-ring-outer: rgba(56, 189, 248, 0.3);
+
+  --shadow-card: 0 4px 16px rgba(4, 7, 15, 0.35);
+  --shadow-float: 0 18px 40px rgba(3, 6, 14, 0.55);
+  --shadow-node: 0 6px 0 rgba(5, 8, 16, 0.55), 0 12px 24px rgba(3, 6, 14, 0.45);
+
+  --biome-valley-sky: #13251f;
+  --biome-valley-ground: #183027;
+  --biome-valley-path: #3d3728;
+  --biome-valley-path-edge: #6f6243;
+  --biome-valley-accent: #22c55e;
+
+  --biome-mountains-sky: #151f33;
+  --biome-mountains-ground: #1b2842;
+  --biome-mountains-path: #2c3a57;
+  --biome-mountains-path-edge: #5b729c;
+  --biome-mountains-accent: #60a5fa;
+
+  --biome-forest-sky: #112426;
+  --biome-forest-ground: #163033;
+  --biome-forest-path: #23423f;
+  --biome-forest-path-edge: #468077;
+  --biome-forest-accent: #2dd4bf;
+
+  --biome-kingdom-sky: #1f1933;
+  --biome-kingdom-ground: #282042;
+  --biome-kingdom-path: #3b2f61;
+  --biome-kingdom-path-edge: #7b62ba;
+  --biome-kingdom-accent: #a78bfa;
+
+  --biome-castle-sky: #28191b;
+  --biome-castle-ground: #352023;
+  --biome-castle-path: #4b2d27;
+  --biome-castle-path-edge: #b45309;
+  --biome-castle-accent: #f59e0b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+[data-reduced-motion='true'] *,
+[data-reduced-motion='true'] *::before,
+[data-reduced-motion='true'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}

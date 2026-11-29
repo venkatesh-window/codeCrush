@@ -1,0 +1,33 @@
+{
+  "name": "codecrush",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CodeCrush — Candy Crush-style competitive programming adventure platform",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:web": "pnpm --filter @codecrush/web dev",
+    "dev:api": "pnpm --filter @codecrush/api dev",
+    "dev:ext": "pnpm --filter @codecrush/extension dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,css,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,mjs,cjs,json,css,md}\"",
+    "db:generate": "pnpm --filter @codecrush/api db:generate",
+    "db:migrate": "pnpm --filter @codecrush/api db:migrate",
+    "db:push": "pnpm --filter @codecrush/api db:push",
+    "db:seed": "pnpm --filter @codecrush/api db:seed"
+  },
+  "devDependencies": {
+    "eslint": "^9.26.0",
+    "prettier": "^3.5.3",
+    "turbo": "^2.5.4",
+    "typescript": "^5.8.3"
+  }
+}

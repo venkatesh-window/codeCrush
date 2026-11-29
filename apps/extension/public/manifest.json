@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "CodeCrush Companion",
+  "version": "0.2.0",
+  "description": "Pair your Chrome browser with CodeCrush and manually confirm accepted LeetCode challenges.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "CodeCrush Companion"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": ["activeTab", "storage"]
+}

@@ -1,0 +1,96 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-codecrush}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_only_replace_for_ci}
+      POSTGRES_DB: ${POSTGRES_DB:-codecrush}
+    volumes:
+      - codecrush_prodlocal_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-codecrush} -d ${POSTGRES_DB:-codecrush}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrator:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: migrator
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-codecrush}:${POSTGRES_PASSWORD:-local_only_replace_for_ci}@postgres:5432/${POSTGRES_DB:-codecrush}?schema=public
+      SEED_INCLUDE_DEMO: ${SEED_INCLUDE_DEMO:-true}
+    restart: 'no'
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: runner
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+    ports:
+      - '127.0.0.1:3001:3001'
+    environment:
+      NODE_ENV: production
+      APP_ENV: staging
+      PROCESS_ROLE: api
+      API_PORT: 3001
+      APP_PUBLIC_URL: http://localhost:8080
+      API_PUBLIC_URL: http://localhost:3001
+      CORS_ORIGIN: http://localhost:8080
+      COOKIE_SAME_SITE: lax
+      TRUST_PROXY: 'false'
+      DATABASE_URL: postgresql://${POSTGRES_USER:-codecrush}:${POSTGRES_PASSWORD:-local_only_replace_for_ci}@postgres:5432/${POSTGRES_DB:-codecrush}?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local-prod-parity-access-secret-min-32-characters!}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-local-prod-parity-refresh-secret-min-32-characters}
+      JWT_EXTENSION_ACCESS_SECRET: ${JWT_EXTENSION_ACCESS_SECRET:-local-prod-parity-ext-access-min-32-characters}
+      JWT_EXTENSION_REFRESH_SECRET: ${JWT_EXTENSION_REFRESH_SECRET:-local-prod-parity-ext-refresh-min-32-characters}
+      AVATAR_STORAGE_DRIVER: local
+      EMAIL_PROVIDER: none
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: runner
+    command: ['node', 'dist/worker.js']
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      APP_ENV: staging
+      PROCESS_ROLE: worker
+      WORKER_INTERVAL_MS: 60000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-codecrush}:${POSTGRES_PASSWORD:-local_only_replace_for_ci}@postgres:5432/${POSTGRES_DB:-codecrush}?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local-prod-parity-access-secret-min-32-characters!}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-local-prod-parity-refresh-secret-min-32-characters}
+      JWT_EXTENSION_ACCESS_SECRET: ${JWT_EXTENSION_ACCESS_SECRET:-local-prod-parity-ext-access-min-32-characters}
+      JWT_EXTENSION_REFRESH_SECRET: ${JWT_EXTENSION_REFRESH_SECRET:-local-prod-parity-ext-refresh-min-32-characters}
+      AVATAR_STORAGE_DRIVER: local
+      EMAIL_PROVIDER: none
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_BASE_URL: http://localhost:3001
+        VITE_APP_ENV: staging
+    depends_on:
+      - api
+    ports:
+      - '127.0.0.1:8080:8080'
+
+volumes:
+  codecrush_prodlocal_pg:

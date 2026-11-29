@@ -1,0 +1,16 @@
+node_modules
+dist
+dist-prisma
+build
+.turbo
+.vite
+coverage
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+apps/api/prisma/migrations/*.sql.bak
+apps/api/uploads
+apps/extension/release
+.DS_Store
+Thumbs.db
