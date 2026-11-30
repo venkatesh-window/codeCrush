@@ -53,6 +53,7 @@ import {
   type LeaderboardCategory,
   type LeaderboardResponse,
   type LeaderboardSelfRank,
+  type LeetCodeSubmissionSyncResponse,
   type LevelRevisionSummary,
   type LoginInput,
   type ModerationReportEntry,
@@ -445,6 +446,20 @@ export function syncCodeforcesSubmissions(): Promise<CodeforcesSubmissionSyncRes
   return apiRequest<CodeforcesSubmissionSyncResponse>('/api/v1/challenges/codeforces/sync', {
     method: 'POST',
     body: JSON.stringify({}),
+  });
+}
+
+export function syncLeetCodeSubmissions(): Promise<LeetCodeSubmissionSyncResponse> {
+  return apiRequest<LeetCodeSubmissionSyncResponse>('/api/v1/challenges/leetcode/sync', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function confirmWebLeetCodeChallenge(launchId: string): Promise<ProblemCompletionSummary> {
+  return apiRequest<ProblemCompletionSummary>('/api/v1/challenges/leetcode/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ launchId }),
   });
 }
 

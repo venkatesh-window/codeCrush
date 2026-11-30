@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import {
   CompletionVerificationStatus,
+  ConnectCodeforcesSchema,
+  ConnectLeetCodeSchema,
   Difficulty,
   LevelStatus,
   Platform,
@@ -25,12 +27,19 @@ import {
   ProblemSlotState,
   type ChallengeLaunchSummary,
   type CodeforcesSubmissionSyncResponse,
+  type LeetCodeSubmissionSyncResponse,
   type Level,
   type Problem,
+  type ProblemCompletionSummary,
   type World,
 } from '@codecrush/shared';
-import { Badge, Button, Dialog, ProgressBar, StarRating, cn } from '@codecrush/ui';
-import { createChallengeLaunch, syncCodeforcesSubmissions } from '@/lib/api';
+import { Badge, Button, Dialog, Input, ProgressBar, StarRating, cn } from '@codecrush/ui';
+import {
+  confirmWebLeetCodeChallenge,
+  createChallengeLaunch,
+  syncCodeforcesSubmissions,
+  syncLeetCodeSubmissions,
+} from '@/lib/api';
 
 interface LevelDetailsModalProps {
   level: Level | null;
@@ -45,6 +54,12 @@ interface LevelDetailsModalProps {
   onSyncCodeforces?: () => Promise<CodeforcesSubmissionSyncResponse>;
   isSyncingCodeforces?: boolean;
   hasLinkedCodeforces?: boolean;
+  onSyncLeetCode?: () => Promise<LeetCodeSubmissionSyncResponse>;
+  isSyncingLeetCode?: boolean;
+  hasLinkedLeetCode?: boolean;
+  onConfirmLeetCode?: (launchId: string) => Promise<ProblemCompletionSummary>;
+  onQuickConnectLeetCode?: (username: string) => Promise<unknown>;
+  onQuickConnectCodeforces?: (handle: string) => Promise<unknown>;
 }
 
 function difficultyBadgeVariant(difficulty: Difficulty): 'success' | 'warning' | 'destructive' {
@@ -88,6 +103,12 @@ export function LevelDetailsModal({
   onSyncCodeforces,
   isSyncingCodeforces = false,
   hasLinkedCodeforces = true,
+  onSyncLeetCode,
+  isSyncingLeetCode = false,
+  hasLinkedLeetCode = true,
+  onConfirmLeetCode,
+  onQuickConnectLeetCode,
+  onQuickConnectCodeforces,
 }: LevelDetailsModalProps) {
   const [justCompletedLevel, setJustCompletedLevel] = React.useState<number | null>(null);
   const [sessionStarted, setSessionStarted] = React.useState(false);
@@ -99,6 +120,11 @@ export function LevelDetailsModal({
   } | null>(null);
   const [launchError, setLaunchError] = React.useState<string | null>(null);
   const [localSyncBusy, setLocalSyncBusy] = React.useState(false);
+  const [localLcSyncBusy, setLocalLcSyncBusy] = React.useState(false);
+  const [confirmingLaunchId, setConfirmingLaunchId] = React.useState<string | null>(null);
+  const [quickLcInput, setQuickLcInput] = React.useState('');
+  const [quickCfInput, setQuickCfInput] = React.useState('');
+  const [quickConnectBusy, setQuickConnectBusy] = React.useState<Platform | null>(null);
   const [syncMessage, setSyncMessage] = React.useState<string | null>(null);
   const [syncError, setSyncError] = React.useState<string | null>(null);
 
@@ -108,6 +134,7 @@ export function LevelDetailsModal({
     setLaunchingProblemId(null);
     setLaunchFeedback(null);
     setLaunchError(null);
+    setConfirmingLaunchId(null);
     setSyncMessage(null);
     setSyncError(null);
   }, [level?.levelNumber, open]);
@@ -125,6 +152,7 @@ export function LevelDetailsModal({
   const hasCodeforcesProblems = level.problems.some((p) => p.platform === Platform.CODEFORCES);
   const hasLeetCodeProblems = level.problems.some((p) => p.platform === Platform.LEETCODE);
   const syncBusy = isSyncingCodeforces || localSyncBusy;
+  const lcSyncBusy = isSyncingLeetCode || localLcSyncBusy;
 
   const handleStartLevel = () => {
     setSessionStarted(true);
@@ -198,6 +226,105 @@ export function LevelDetailsModal({
     }
   }
 
+  async function handleCheckLeetCodeSubmission() {
+    setSyncError(null);
+    setSyncMessage(null);
+    setLocalLcSyncBusy(true);
+    try {
+      const result = onSyncLeetCode ? await onSyncLeetCode() : await syncLeetCodeSubmissions();
+
+      if (result.matchedCompletions > 0) {
+        setSyncMessage(
+          `Verified ${result.matchedCompletions} LeetCode submission${
+            result.matchedCompletions === 1 ? '' : 's'
+          } for @${result.handle}.${
+            result.newlyVerifiedAccount ? ' Your LeetCode username is now verified!' : ''
+          }`,
+        );
+      } else if (result.warnings.length > 0) {
+        setSyncMessage(result.warnings.join(' '));
+      } else {
+        setSyncMessage(
+          `Checked ${result.processedSubmissions} recent LeetCode Accepted submission${
+            result.processedSubmissions === 1 ? '' : 's'
+          } for @${result.handle}. No new post-launch match yet.`,
+        );
+      }
+    } catch (err) {
+      setSyncError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to check LeetCode submissions right now. You can use Confirm Solved below.',
+      );
+    } finally {
+      setLocalLcSyncBusy(false);
+    }
+  }
+
+  async function handleConfirmLeetCode(problem: Problem, launchId: string) {
+    setSyncError(null);
+    setSyncMessage(null);
+    setConfirmingLaunchId(launchId);
+    try {
+      if (onConfirmLeetCode) {
+        await onConfirmLeetCode(launchId);
+      } else {
+        await confirmWebLeetCodeChallenge(launchId);
+      }
+      setSyncMessage(`Recorded "${problem.title}" as User Confirmed (Honor System).`);
+    } catch (err) {
+      setSyncError(
+        err instanceof Error ? err.message : 'Unable to record challenge completion right now.',
+      );
+    } finally {
+      setConfirmingLaunchId(null);
+    }
+  }
+
+  async function handleQuickConnect(platform: Platform, event: React.FormEvent) {
+    event.preventDefault();
+    setSyncError(null);
+    setSyncMessage(null);
+
+    if (platform === Platform.LEETCODE && onQuickConnectLeetCode) {
+      const parsed = ConnectLeetCodeSchema.safeParse({ username: quickLcInput });
+      if (!parsed.success) {
+        setSyncError(parsed.error.issues[0]?.message ?? 'Invalid LeetCode username.');
+        return;
+      }
+      setQuickConnectBusy(Platform.LEETCODE);
+      try {
+        await onQuickConnectLeetCode(parsed.data.username);
+        setQuickLcInput('');
+        setSyncMessage(
+          `Linked LeetCode username @${parsed.data.username}. Click Verify LeetCode after solving to auto-verify!`,
+        );
+      } catch (err) {
+        setSyncError(err instanceof Error ? err.message : 'Unable to link LeetCode username.');
+      } finally {
+        setQuickConnectBusy(null);
+      }
+    } else if (platform === Platform.CODEFORCES && onQuickConnectCodeforces) {
+      const parsed = ConnectCodeforcesSchema.safeParse({ handle: quickCfInput });
+      if (!parsed.success) {
+        setSyncError(parsed.error.issues[0]?.message ?? 'Invalid Codeforces handle.');
+        return;
+      }
+      setQuickConnectBusy(Platform.CODEFORCES);
+      try {
+        await onQuickConnectCodeforces(parsed.data.handle);
+        setQuickCfInput('');
+        setSyncMessage(
+          `Linked Codeforces handle @${parsed.data.handle}. Click Check Submission after solving!`,
+        );
+      } catch (err) {
+        setSyncError(err instanceof Error ? err.message : 'Unable to link Codeforces handle.');
+      } finally {
+        setQuickConnectBusy(null);
+      }
+    }
+  }
+
   return (
     <Dialog
       open={open}
@@ -254,39 +381,106 @@ export function LevelDetailsModal({
         {!isDemoMode && hasPublishedProblems ? (
           <div className="space-y-3">
             {hasCodeforcesProblems ? (
-              <div className="flex flex-col gap-3 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3.5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-0.5">
-                  <p className="text-xs font-bold uppercase tracking-wide text-[var(--text-primary)]">
-                    Codeforces Verification
-                  </p>
-                  <p className="text-xs text-[var(--text-secondary)]">
-                    {hasLinkedCodeforces
-                      ? 'Open a Codeforces problem first to create an active challenge launch, solve it, then click Check Submission.'
-                      : 'Connect your Codeforces handle in Settings before checking Codeforces submissions.'}
-                  </p>
+              <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3.5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold uppercase tracking-wide text-[var(--text-primary)]">
+                      Codeforces Verification
+                    </p>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      {hasLinkedCodeforces
+                        ? 'Open a Codeforces problem first, solve it on Codeforces, then return here or click Check Submission.'
+                        : 'Link your Codeforces handle below or in Settings so CodeCrush can verify submissions automatically.'}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={syncBusy}
+                    onClick={() => void handleCheckCodeforcesSubmission()}
+                  >
+                    <RefreshCw
+                      className={cn('h-3.5 w-3.5', syncBusy ? 'animate-spin' : '')}
+                      aria-hidden="true"
+                    />
+                    <span>{syncBusy ? 'Checking...' : 'Check Submission'}</span>
+                  </Button>
                 </div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={syncBusy}
-                  onClick={() => void handleCheckCodeforcesSubmission()}
-                >
-                  <RefreshCw
-                    className={cn('h-3.5 w-3.5', syncBusy ? 'animate-spin' : '')}
-                    aria-hidden="true"
-                  />
-                  <span>{syncBusy ? 'Checking...' : 'Check Submission'}</span>
-                </Button>
+                {!hasLinkedCodeforces && onQuickConnectCodeforces ? (
+                  <form
+                    onSubmit={(e) => void handleQuickConnect(Platform.CODEFORCES, e)}
+                    className="flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-2.5 sm:flex-row sm:items-center"
+                  >
+                    <Input
+                      aria-label="Quick link Codeforces handle"
+                      placeholder="Enter Codeforces handle (e.g. tourist)"
+                      value={quickCfInput}
+                      onChange={(e) => setQuickCfInput(e.target.value)}
+                      className="h-8 text-xs"
+                    />
+                    <Button
+                      type="submit"
+                      size="sm"
+                      variant="primary"
+                      isLoading={quickConnectBusy === Platform.CODEFORCES}
+                    >
+                      Link Handle
+                    </Button>
+                  </form>
+                ) : null}
               </div>
             ) : null}
 
             {hasLeetCodeProblems ? (
-              <div className="rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3.5 text-xs text-[var(--text-secondary)]">
-                <span className="font-bold text-[var(--text-primary)]">
-                  LeetCode Chrome Extension Workflow:
-                </span>{' '}
-                Click Open Problem to create an active challenge launch, solve on LeetCode, then
-                open the CodeCrush Companion popup and click I GOT ACCEPTED.
+              <div className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-3.5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold uppercase tracking-wide text-[var(--text-primary)]">
+                      LeetCode Verification (No Extension Needed)
+                    </p>
+                    <p className="text-xs text-[var(--text-secondary)]">
+                      {hasLinkedLeetCode
+                        ? 'Open a problem first, get Accepted on LeetCode, then return here or click Verify LeetCode (or use Confirm Solved on an active slot).'
+                        : 'Link your public LeetCode username for automatic verification, or click Confirm Solved on any launched problem below.'}
+                    </p>
+                  </div>
+                  {hasLinkedLeetCode || onSyncLeetCode ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={lcSyncBusy}
+                      onClick={() => void handleCheckLeetCodeSubmission()}
+                    >
+                      <RefreshCw
+                        className={cn('h-3.5 w-3.5', lcSyncBusy ? 'animate-spin' : '')}
+                        aria-hidden="true"
+                      />
+                      <span>{lcSyncBusy ? 'Verifying...' : 'Verify LeetCode'}</span>
+                    </Button>
+                  ) : null}
+                </div>
+                {!hasLinkedLeetCode && onQuickConnectLeetCode ? (
+                  <form
+                    onSubmit={(e) => void handleQuickConnect(Platform.LEETCODE, e)}
+                    className="flex flex-col gap-2 border-t border-[var(--border-subtle)] pt-2.5 sm:flex-row sm:items-center"
+                  >
+                    <Input
+                      aria-label="Quick link LeetCode username"
+                      placeholder="Enter LeetCode username (e.g. ada_codes)"
+                      value={quickLcInput}
+                      onChange={(e) => setQuickLcInput(e.target.value)}
+                      className="h-8 text-xs"
+                    />
+                    <Button
+                      type="submit"
+                      size="sm"
+                      variant="primary"
+                      isLoading={quickConnectBusy === Platform.LEETCODE}
+                    >
+                      Link Username
+                    </Button>
+                  </form>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -497,15 +691,38 @@ export function LevelDetailsModal({
                         </Button>
                       ) : null
                     ) : !slotLocked ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={isLaunchingThis}
-                        onClick={() => void handleOpenProblem(problem, targetUrl)}
-                      >
-                        <span>{isLaunchingThis ? 'Launching...' : 'Open Problem'}</span>
-                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Button>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        {isLeetCode &&
+                        !slotCompleted &&
+                        challengeState === ProblemChallengeState.CHALLENGE_ACTIVE &&
+                        problem.activeLaunchId ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={confirmingLaunchId === problem.activeLaunchId}
+                            onClick={() =>
+                              problem.activeLaunchId &&
+                              void handleConfirmLeetCode(problem, problem.activeLaunchId)
+                            }
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>
+                              {confirmingLaunchId === problem.activeLaunchId
+                                ? 'Saving...'
+                                : 'Confirm Solved'}
+                            </span>
+                          </Button>
+                        ) : null}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isLaunchingThis}
+                          onClick={() => void handleOpenProblem(problem, targetUrl)}
+                        >
+                          <span>{isLaunchingThis ? 'Launching...' : 'Open Problem'}</span>
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
                     ) : null}
                   </div>
                 </article>
@@ -541,7 +758,7 @@ export function LevelDetailsModal({
           <p className="leading-relaxed">
             {isDemoMode
               ? 'Isolated Demo Sandbox: Simulating problem or level completion updates your local browser demo state only and never modifies real account progress.'
-              : 'Submission Tracking Active: Codeforces problems verify automatically via the official API; LeetCode problems record explicit User Confirmed state through your paired Chrome extension.'}
+              : 'Automatic Submission Tracking: Codeforces and LeetCode submissions verify automatically from your public handles when you return from solving (no Chrome extension required), with direct Honor System Confirm Solved available on active LeetCode slots.'}
           </p>
         </div>
 

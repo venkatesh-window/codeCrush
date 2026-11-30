@@ -480,8 +480,8 @@ export function SettingsPage() {
             <span>Platform Connections</span>
           </CardTitle>
           <CardDescription>
-            Link your LeetCode username and Codeforces handle, and pair the Chrome extension for
-            manual LeetCode submission confirmation.
+            Link your LeetCode username and Codeforces handle for automatic submission tracking
+            without installing any extension (Chrome extension pairing is optional).
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

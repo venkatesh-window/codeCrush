@@ -507,6 +507,10 @@ export const ConfirmLeetCodeCompletionSchema = z.object({
   tabUrl: z.string().trim().min(1, 'Active tab URL is required').max(1000),
 });
 
+export const ConfirmWebLeetCodeCompletionSchema = z.object({
+  launchId: z.string().trim().min(1, 'Challenge launch ID is required'),
+});
+
 export const RejectCompletionSchema = z.object({
   reason: z.string().trim().min(3, 'Rejection reason is required').max(300),
 });
@@ -660,6 +664,7 @@ export type ExchangePairingCodeInput = z.infer<typeof ExchangePairingCodeSchema>
 export type ExtensionRefreshInput = z.infer<typeof ExtensionRefreshSchema>;
 export type ExtensionLogoutInput = z.infer<typeof ExtensionLogoutSchema>;
 export type ConfirmLeetCodeCompletionInput = z.infer<typeof ConfirmLeetCodeCompletionSchema>;
+export type ConfirmWebLeetCodeCompletionInput = z.infer<typeof ConfirmWebLeetCodeCompletionSchema>;
 export type RejectCompletionInput = z.infer<typeof RejectCompletionSchema>;
 export type UpdateTimezoneInput = z.infer<typeof UpdateTimezoneSchema>;
 export type UpdateDailyGoalInput = z.infer<typeof UpdateDailyGoalSchema>;

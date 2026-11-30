@@ -81,6 +81,7 @@ enum ChallengeLaunchStatus {
 
 enum VerificationMethod {
   CODEFORCES_API
+  LEETCODE_API
   LEETCODE_USER_CONFIRMATION
 }
 

@@ -43,7 +43,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api/|assets/).*)",
+      "source": "/((?!api/|assets/|downloads/).*)",
       "destination": "/index.html"
     }
   ]

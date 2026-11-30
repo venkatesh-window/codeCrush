@@ -56,7 +56,7 @@ export function LeetCodeConnectionCard({
       await onConnect(parsed.data.username);
       setIsEditing(false);
       setStatusMsg(
-        'LeetCode username associated with verification pending until browser extension confirmation.',
+        'LeetCode username linked. Open problems from any level, solve on LeetCode, and CodeCrush will verify Accepted submissions automatically — no extension needed.',
       );
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : 'Unable to link LeetCode username.');
@@ -90,8 +90,8 @@ export function LeetCodeConnectionCard({
               </div>
               <p className="text-xs text-[var(--text-secondary)]">
                 {isLinked
-                  ? `Associated username: ${account.platformUsername}. Ownership will be verified by the Chrome extension in Phase 5.`
-                  : 'Enter your public LeetCode username to prepare external links and Phase 5 verification. CodeCrush never requests cookies or passwords.'}
+                  ? `Associated username: ${account.platformUsername}. Used for automatic LeetCode submission verification directly from CodeCrush.`
+                  : 'Enter your public LeetCode username for automatic submission verification with zero browser extensions, cookies, or passwords.'}
               </p>
             </div>
           </div>
@@ -164,8 +164,8 @@ export function LeetCodeConnectionCard({
             <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
               <ShieldCheck className="h-4 w-4 text-[var(--status-warning)]" aria-hidden="true" />
               <span>
-                No passwords or browser cookies stored. Verification completes with extension
-                pairing in Phase 5.
+                No passwords or browser cookies stored. Accepted solves are checked via public
+                LeetCode submissions without installing any extension.
               </span>
             </div>
             <div className="flex items-center gap-2">

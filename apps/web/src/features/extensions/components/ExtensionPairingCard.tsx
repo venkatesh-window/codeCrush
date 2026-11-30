@@ -1,10 +1,14 @@
 import * as React from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
   Chrome,
   Clock,
   Copy,
+  Download,
+  ExternalLink,
   KeyRound,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -16,15 +20,36 @@ import {
   useExtensionStatusQuery,
   useRevokeAllExtensionsMutation,
 } from '@/features/submissions/hooks/useSubmissions';
+import {
+  extractChromeExtensionId,
+  getChromeWebStoreUrl,
+  getEdgeAddonsStoreUrl,
+  probeExtensionBridge,
+  sendAutoPairToExtension,
+  type ExtensionBridgePingResult,
+} from '../extensionBridge';
 
 interface ExtensionPairingCardProps {
   enabled: boolean;
 }
 
 export function ExtensionPairingCard({ enabled }: ExtensionPairingCardProps) {
+  const queryClient = useQueryClient();
   const statusQuery = useExtensionStatusQuery(enabled);
   const createCode = useCreateExtensionPairingCodeMutation();
   const revokeAll = useRevokeAllExtensionsMutation();
+
+  const storeUrl = React.useMemo(() => getChromeWebStoreUrl(), []);
+  const edgeStoreUrl = React.useMemo(() => getEdgeAddonsStoreUrl(), []);
+  const hasKnownExtensionId = React.useMemo(() => Boolean(extractChromeExtensionId()), []);
+
+  const [bridgeState, setBridgeState] = React.useState<ExtensionBridgePingResult>({
+    detected: false,
+  });
+  const [probingBridge, setProbingBridge] = React.useState(false);
+  const [autoPairing, setAutoPairing] = React.useState(false);
+  const [awaitingStoreReturn, setAwaitingStoreReturn] = React.useState(false);
+  const [showStoreSetupHint, setShowStoreSetupHint] = React.useState(false);
 
   const [generatedCode, setGeneratedCode] = React.useState<ExtensionPairingCodeResponse | null>(
     null,
@@ -33,6 +58,93 @@ export function ExtensionPairingCard({ enabled }: ExtensionPairingCardProps) {
   const [copied, setCopied] = React.useState(false);
   const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+
+  const runBridgeProbe = React.useCallback(async () => {
+    setProbingBridge(true);
+    try {
+      const res = await probeExtensionBridge(180);
+      setBridgeState(res);
+      return res;
+    } finally {
+      setProbingBridge(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!enabled) return;
+    void runBridgeProbe();
+  }, [enabled, runBridgeProbe]);
+
+  const executeOneClickConnect = React.useCallback(
+    async (forceBridgeWait = false) => {
+      setErrorMessage(null);
+      setStatusMessage(null);
+      setCopied(false);
+
+      try {
+        const res = await createCode.mutateAsync();
+        setGeneratedCode(res);
+
+        const canReachBridge = forceBridgeWait || bridgeState.detected || hasKnownExtensionId;
+        if (!canReachBridge) {
+          const quickProbe = await probeExtensionBridge(120);
+          if (!quickProbe.detected) {
+            return;
+          }
+          setBridgeState(quickProbe);
+        }
+
+        setAutoPairing(true);
+        const autoRes = await sendAutoPairToExtension({
+          pairingCode: res.pairingCode,
+          timeoutMs: 2500,
+        });
+
+        if (autoRes.ok) {
+          setGeneratedCode(null);
+          setAwaitingStoreReturn(false);
+          setBridgeState((prev) => ({
+            ...prev,
+            detected: true,
+            paired: true,
+          }));
+          setStatusMessage(
+            'Chrome extension paired automatically in 1 click! No code copy needed.',
+          );
+          await queryClient.invalidateQueries({ queryKey: ['extensions'] });
+        }
+      } catch (err) {
+        setErrorMessage(err instanceof Error ? err.message : 'Unable to create pairing code.');
+      } finally {
+        setAutoPairing(false);
+      }
+    },
+    [bridgeState.detected, createCode, hasKnownExtensionId, queryClient],
+  );
+
+  React.useEffect(() => {
+    if (!enabled || !awaitingStoreReturn) return;
+
+    const handleReturn = () => {
+      if (document.visibilityState === 'hidden') return;
+      void runBridgeProbe().then((res) => {
+        if (res.detected && !res.paired) {
+          void executeOneClickConnect(true);
+        } else if (res.detected && res.paired) {
+          setAwaitingStoreReturn(false);
+          setStatusMessage('Chrome extension detected and paired with your CodeCrush account.');
+          void queryClient.invalidateQueries({ queryKey: ['extensions'] });
+        }
+      });
+    };
+
+    window.addEventListener('focus', handleReturn);
+    document.addEventListener('visibilitychange', handleReturn);
+    return () => {
+      window.removeEventListener('focus', handleReturn);
+      document.removeEventListener('visibilitychange', handleReturn);
+    };
+  }, [awaitingStoreReturn, enabled, executeOneClickConnect, queryClient, runBridgeProbe]);
 
   React.useEffect(() => {
     if (!generatedCode) {
@@ -59,28 +171,16 @@ export function ExtensionPairingCard({ enabled }: ExtensionPairingCardProps) {
           <Chrome className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
           <div>
             <p className="text-sm font-bold text-[var(--text-primary)]">
-              Browser Extension Companion (MV3)
+              CodeCrush Companion (Chrome Extension)
             </p>
             <p className="text-xs text-[var(--text-secondary)]">
-              Sign in to a CodeCrush account to generate pairing codes for LeetCode confirmation.
+              Sign in to install from Chrome Web Store and pair in one click.
             </p>
           </div>
         </div>
         <Badge variant="neutral">Sign In Required</Badge>
       </div>
     );
-  }
-
-  async function handleGenerateCode() {
-    setErrorMessage(null);
-    setStatusMessage(null);
-    setCopied(false);
-    try {
-      const res = await createCode.mutateAsync();
-      setGeneratedCode(res);
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Unable to create pairing code.');
-    }
   }
 
   async function handleCopyCode() {
@@ -99,6 +199,7 @@ export function ExtensionPairingCard({ enabled }: ExtensionPairingCardProps) {
     try {
       const result = await revokeAll.mutateAsync();
       setGeneratedCode(null);
+      setBridgeState((prev) => ({ ...prev, paired: false }));
       setStatusMessage(
         result.revokedCount > 0
           ? `Revoked ${result.revokedCount} active Chrome extension session(s).`
@@ -111,6 +212,7 @@ export function ExtensionPairingCard({ enabled }: ExtensionPairingCardProps) {
 
   const data = statusQuery.data;
   const connected = data?.connected ?? false;
+  const pairingBusy = createCode.isPending || autoPairing;
 
   return (
     <div className="space-y-4 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-elevated)] p-4">
@@ -123,29 +225,78 @@ export function ExtensionPairingCard({ enabled }: ExtensionPairingCardProps) {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-bold text-[var(--text-primary)]">
-                CodeCrush Companion (Chrome Extension MV3)
+                CodeCrush Companion (Chrome Extension)
               </p>
-              <Badge variant={connected ? 'success' : 'neutral'}>
-                {connected ? `Connected (${data?.installationCount ?? 1})` : 'Not Connected'}
+              <Badge variant={connected ? 'success' : bridgeState.detected ? 'info' : 'neutral'}>
+                {connected
+                  ? `Connected (${data?.installationCount ?? 1})`
+                  : bridgeState.detected
+                    ? 'Extension Installed'
+                    : 'Not Connected'}
               </Badge>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
-              Pair the Chrome extension with a short-lived one-time code to confirm solved LeetCode
-              challenges without sharing browser cookies or scraping LeetCode pages.
+              Optional companion: CodeCrush already verifies LeetCode and Codeforces directly on the
+              web for free. If you also want the browser popup shortcut, install below and click{' '}
+              <strong>Connect Chrome Extension</strong> to auto-pair in 1 click.
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {storeUrl || edgeStoreUrl ? (
+            <a
+              href={storeUrl ?? edgeStoreUrl ?? '#'}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => {
+                setErrorMessage(null);
+                setAwaitingStoreReturn(true);
+                setStatusMessage(
+                  storeUrl
+                    ? 'Chrome Web Store opened in a new tab. Click "Add to Chrome", then return here to auto-pair.'
+                    : 'Microsoft Edge Add-ons Store opened in a new tab. Click "Get", then return here to auto-pair.',
+                );
+              }}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-bold text-[var(--text-primary)] shadow-sm transition-colors hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            >
+              <Download className="h-3.5 w-3.5 text-[var(--status-info)]" aria-hidden="true" />
+              <span>{storeUrl ? 'Install Chrome Extension' : 'Install Edge Extension'}</span>
+              <ExternalLink className="h-3 w-3 opacity-75" aria-hidden="true" />
+            </a>
+          ) : (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => setShowStoreSetupHint((prev) => !prev)}
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Install Extension (.zip)</span>
+            </Button>
+          )}
+
+          {storeUrl && edgeStoreUrl ? (
+            <a
+              href={edgeStoreUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-card)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            >
+              <span>Edge Store</span>
+              <ExternalLink className="h-3 w-3 opacity-75" aria-hidden="true" />
+            </a>
+          ) : null}
+
           <Button
             size="sm"
             variant="primary"
-            disabled={createCode.isPending}
-            onClick={() => void handleGenerateCode()}
+            disabled={pairingBusy}
+            onClick={() => void executeOneClickConnect(false)}
           >
             <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{createCode.isPending ? 'Generating...' : 'Connect Chrome Extension'}</span>
+            <span>{pairingBusy ? 'Pairing...' : 'Connect Chrome Extension'}</span>
           </Button>
+
           {connected ? (
             <Button
               size="sm"
@@ -159,6 +310,34 @@ export function ExtensionPairingCard({ enabled }: ExtensionPairingCardProps) {
           ) : null}
         </div>
       </div>
+
+      {showStoreSetupHint && !storeUrl && !edgeStoreUrl ? (
+        <div
+          role="status"
+          className="space-y-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-3.5 text-xs text-[var(--text-primary)]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-bold">Free 0-Cost Extension Install (Unpacked .zip)</p>
+            <a
+              href="/downloads/codecrush-companion.zip"
+              download="codecrush-companion.zip"
+              className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--action-primary)] px-3 py-1.5 text-xs font-bold text-white hover:opacity-95"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Download Extension (.zip)</span>
+            </a>
+          </div>
+          <p className="text-[var(--text-secondary)]">
+            Google Chrome blocks 1-click installs outside Chrome Web Store (\$5 one-time fee), while
+            Microsoft Edge Add-ons Store (\$0) allows free 1-click store installs when{' '}
+            <code className="font-mono-code">VITE_EDGE_ADDONS_URL</code> is set. For free Chrome
+            install: download &amp; extract the zip, open{' '}
+            <code className="font-mono-code">chrome://extensions</code>, enable Developer Mode,
+            click Load unpacked on the extracted folder, then click{' '}
+            <strong>Connect Chrome Extension</strong> above to auto-pair in 1 click.
+          </p>
+        </div>
+      ) : null}
 
       {statusMessage ? (
         <div
@@ -203,11 +382,24 @@ export function ExtensionPairingCard({ enabled }: ExtensionPairingCardProps) {
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{copied ? 'Copied' : 'Copy Code'}</span>
               </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={probingBridge || autoPairing}
+                onClick={() => void executeOneClickConnect(true)}
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${probingBridge || autoPairing ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>Retry 1-Click Pair</span>
+              </Button>
             </div>
           </div>
           <p className="text-xs text-[var(--text-secondary)]">
-            Open the CodeCrush Companion popup in Chrome and paste this single-use code within 5
-            minutes.
+            If you just installed the extension from the Chrome Web Store, open the CodeCrush
+            Companion popup once and paste this code (or click Retry 1-Click Pair after reloading
+            this tab).
           </p>
         </div>
       ) : null}

@@ -52,6 +52,7 @@ export class SubmissionsAdminService {
     }
     if (
       params.verificationMethod === PrismaVerificationMethod.CODEFORCES_API ||
+      params.verificationMethod === PrismaVerificationMethod.LEETCODE_API ||
       params.verificationMethod === PrismaVerificationMethod.LEETCODE_USER_CONFIRMATION
     ) {
       where.verificationMethod = params.verificationMethod;

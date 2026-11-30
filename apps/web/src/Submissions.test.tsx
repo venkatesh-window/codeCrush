@@ -143,6 +143,7 @@ describe('Phase 5 Submission Tracking Web & Chrome Extension UI', () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -357,6 +358,11 @@ describe('Phase 5 Submission Tracking Web & Chrome Extension UI', () => {
     renderAt('/settings');
 
     expect(await screen.findByText(/Connected \(1\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Install Extension \(\.zip\)/i }));
+    expect(screen.getByRole('link', { name: /Download Extension \(\.zip\)/i })).toHaveAttribute(
+      'href',
+      '/downloads/codecrush-companion.zip',
+    );
     fireEvent.click(screen.getByRole('button', { name: /Connect Chrome Extension/i }));
     expect(await screen.findByText('CC-7K9M-2P4X')).toBeInTheDocument();
 
@@ -557,5 +563,226 @@ describe('Phase 5 Submission Tracking Web & Chrome Extension UI', () => {
     fireEvent.click(screen.getByRole('button', { name: /I GOT ACCEPTED/i }));
 
     expect(await screen.findByText(/Confirmed \(User Reported\)/i)).toBeInTheDocument();
+  });
+
+  it('verifies LeetCode submissions directly in LevelDetailsModal and allows inline link + Confirm Solved without extension', async () => {
+    const level: Level = {
+      id: 'level-1',
+      levelNumber: 1,
+      worldId: 'world-1',
+      title: 'Pebble Path',
+      difficulty: Difficulty.EASY,
+      status: LevelStatus.CURRENT,
+      stars: 0,
+      isPublished: true,
+      completedProblemCount: 0,
+      problems: [
+        {
+          id: 'p-lc-1',
+          title: 'Two Sum',
+          platform: Platform.LEETCODE,
+          externalProblemId: 'two-sum',
+          externalProblemKey: 'two-sum',
+          difficulty: Difficulty.EASY,
+          externalUrl: 'https://leetcode.com/problems/two-sum/',
+          problemUrl: 'https://leetcode.com/problems/two-sum/',
+          order: 1,
+          slotState: ProblemSlotState.AVAILABLE,
+          isCompleted: false,
+          challengeState: ProblemChallengeState.CHALLENGE_ACTIVE,
+          activeLaunchId: 'launch-lc-web',
+        },
+      ],
+    };
+
+    const onQuickConnectLeetCode = vi.fn(async () => ({}));
+    const onSyncLeetCode = vi.fn(async () => ({
+      syncedAt: new Date().toISOString(),
+      handle: 'ada_codes',
+      processedSubmissions: 5,
+      matchedCompletions: 1,
+      newlyVerifiedAccount: true,
+      warnings: [],
+    }));
+    const onConfirmLeetCode = vi.fn(async (launchId: string) => ({
+      id: 'comp-web-1',
+      userId: 'user-1',
+      problemId: 'p-lc-1',
+      problemTitle: 'Two Sum',
+      externalProblemKey: 'two-sum',
+      levelId: 'level-1',
+      levelNumber: 1,
+      levelRevisionId: 'rev-1',
+      platform: Platform.LEETCODE,
+      platformSubmissionId: null,
+      challengeLaunchId: launchId,
+      verificationMethod: VerificationMethod.LEETCODE_USER_CONFIRMATION,
+      verificationStatus: CompletionVerificationStatus.USER_CONFIRMED,
+      submittedAt: new Date().toISOString(),
+      verifiedAt: null,
+      solvedAt: new Date().toISOString(),
+    }));
+
+    const { rerender } = render(
+      <LevelDetailsModal
+        level={level}
+        world={CANONICAL_WORLDS[0]}
+        open
+        isDemoMode={false}
+        onOpenChange={() => {}}
+        onSimulateSolveProblem={() => {}}
+        onSimulateCompleteLevel={() => {}}
+        onOpenNextLevel={() => {}}
+        hasLinkedLeetCode={false}
+        onQuickConnectLeetCode={onQuickConnectLeetCode}
+        onSyncLeetCode={onSyncLeetCode}
+        onConfirmLeetCode={onConfirmLeetCode}
+      />,
+    );
+
+    const lcInput = screen.getByLabelText(/Quick link LeetCode username/i);
+    fireEvent.change(lcInput, { target: { value: 'ada_codes' } });
+    fireEvent.click(screen.getByRole('button', { name: /Link Username/i }));
+
+    await waitFor(() => {
+      expect(onQuickConnectLeetCode).toHaveBeenCalledWith('ada_codes');
+    });
+
+    rerender(
+      <LevelDetailsModal
+        level={level}
+        world={CANONICAL_WORLDS[0]}
+        open
+        isDemoMode={false}
+        onOpenChange={() => {}}
+        onSimulateSolveProblem={() => {}}
+        onSimulateCompleteLevel={() => {}}
+        onOpenNextLevel={() => {}}
+        hasLinkedLeetCode
+        onQuickConnectLeetCode={onQuickConnectLeetCode}
+        onSyncLeetCode={onSyncLeetCode}
+        onConfirmLeetCode={onConfirmLeetCode}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Verify LeetCode/i }));
+    expect(
+      await screen.findByText(/Verified 1 LeetCode submission for @ada_codes/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Solved/i }));
+    await waitFor(() => {
+      expect(onConfirmLeetCode).toHaveBeenCalledWith('launch-lc-web');
+    });
+    expect(
+      await screen.findByText(/Recorded "Two Sum" as User Confirmed \(Honor System\)\./i),
+    ).toBeInTheDocument();
+  });
+
+  it('redirects Install Chrome Extension to Chrome Web Store and pairs in 1 click when extension bridge responds', async () => {
+    vi.stubEnv(
+      'VITE_CHROME_WEB_STORE_URL',
+      'https://chromewebstore.google.com/detail/codecrush-companion/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    );
+    const profile = createProfile(UserRole.USER);
+    useAuthStore.getState().setSession({ accessToken: 'tok-user', user: profile });
+
+    let paired = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const href = String(url);
+        const method = init?.method ?? 'GET';
+        if (href.endsWith('/api/v1/platforms/accounts')) {
+          return new Response(JSON.stringify(emptyPlatformAccounts()), { status: 200 });
+        }
+        if (href.endsWith('/api/v1/extensions/status') && method === 'GET') {
+          return new Response(
+            JSON.stringify({
+              connected: paired,
+              installationCount: paired ? 1 : 0,
+              activeInstallations: paired
+                ? [
+                    {
+                      id: 'ext-auto-1',
+                      installationId: 'ext-auto-install',
+                      deviceName: 'Chrome Browser',
+                      lastUsedAt: '2026-11-30T10:00:00.000Z',
+                      expiresAt: '2026-12-30T10:00:00.000Z',
+                      createdAt: '2026-11-30T10:00:00.000Z',
+                    },
+                  ]
+                : [],
+              linkedLeetCodeUsername: null,
+              linkedLeetCodeStatus: PlatformConnectionStatus.NOT_CONNECTED,
+            }),
+            { status: 200 },
+          );
+        }
+        if (href.endsWith('/api/v1/extensions/pairing-codes') && method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              pairingCode: 'CC-AUTO-1234',
+              expiresAt: new Date(Date.now() + 300_000).toISOString(),
+              ttlSeconds: 300,
+            }),
+            { status: 201 },
+          );
+        }
+        return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+      }),
+    );
+
+    const bridgeListener = (event: MessageEvent) => {
+      const msg = event.data as {
+        source?: string;
+        requestId?: string;
+        type?: string;
+        pairingCode?: string;
+      } | null;
+      if (!msg || msg.source !== 'codecrush-web' || !msg.requestId) return;
+      if (msg.type === 'CODECRUSH_EXT_PING') {
+        window.postMessage(
+          {
+            source: 'codecrush-ext',
+            requestId: msg.requestId,
+            ok: true,
+            data: { installed: true, paired: false, version: '0.3.0' },
+          },
+          window.location.origin,
+        );
+      } else if (msg.type === 'CODECRUSH_EXT_AUTO_PAIR') {
+        paired = true;
+        window.postMessage(
+          {
+            source: 'codecrush-ext',
+            requestId: msg.requestId,
+            ok: true,
+            data: { paired: true, username: 'ada_coder' },
+          },
+          window.location.origin,
+        );
+      }
+    };
+    window.addEventListener('message', bridgeListener);
+
+    try {
+      renderAt('/settings');
+
+      const installLink = await screen.findByRole('link', { name: /Install Chrome Extension/i });
+      expect(installLink).toHaveAttribute(
+        'href',
+        'https://chromewebstore.google.com/detail/codecrush-companion/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      );
+      expect(await screen.findByText(/Extension Installed/i)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /Connect Chrome Extension/i }));
+      expect(
+        await screen.findByText(/Chrome extension paired automatically in 1 click/i),
+      ).toBeInTheDocument();
+      expect(await screen.findByText(/Connected \(1\)/i)).toBeInTheDocument();
+    } finally {
+      window.removeEventListener('message', bridgeListener);
+    }
   });
 });

@@ -112,6 +112,7 @@ export type ChallengeLaunchStatus =
 
 export const VerificationMethod = {
   CODEFORCES_API: 'CODEFORCES_API',
+  LEETCODE_API: 'LEETCODE_API',
   LEETCODE_USER_CONFIRMATION: 'LEETCODE_USER_CONFIRMATION',
 } as const;
 export type VerificationMethod = (typeof VerificationMethod)[keyof typeof VerificationMethod];

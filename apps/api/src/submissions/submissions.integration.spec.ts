@@ -34,6 +34,8 @@ vi.hoisted(() => {
   process.env.CODEFORCES_RATE_LIMIT_BACKOFF_MS = '20';
   process.env.CODEFORCES_SUBMISSION_PAGE_SIZE = '2';
   process.env.CODEFORCES_SUBMISSION_MAX_PAGES = '5';
+  process.env.LEETCODE_MIN_INTERVAL_MS = '5';
+  process.env.LEETCODE_TIMEOUT_MS = '1000';
   process.env.CHALLENGE_LAUNCH_TTL_HOURS = '24';
 });
 
@@ -535,6 +537,61 @@ function createPhase5SubmissionsPrismaStub() {
         Object.assign(row, data, { updatedAt: new Date() });
         return row;
       },
+      upsert: async ({
+        where,
+        create,
+        update,
+      }: {
+        where: { userId_platform: { userId: string; platform: Platform } };
+        create: Partial<StoredPlatformAccount> & {
+          userId: string;
+          platform: Platform;
+          platformUsername: string;
+          normalizedUsername: string;
+          profileUrl: string;
+        };
+        update: Partial<StoredPlatformAccount>;
+      }) => {
+        const existing = platformAccounts.find(
+          (pa) =>
+            pa.userId === where.userId_platform.userId &&
+            pa.platform === where.userId_platform.platform,
+        );
+        if (existing) {
+          Object.assign(existing, update, { updatedAt: new Date() });
+          return existing;
+        }
+        const now = new Date();
+        const created: StoredPlatformAccount = {
+          id: nextId('pa'),
+          userId: create.userId,
+          platform: create.platform,
+          platformUsername: create.platformUsername,
+          normalizedUsername: create.normalizedUsername,
+          connectionStatus: create.connectionStatus ?? PlatformConnectionStatus.LINKED_UNVERIFIED,
+          profileUrl: create.profileUrl,
+          displayName: create.displayName ?? null,
+          avatarUrl: create.avatarUrl ?? null,
+          currentRating: null,
+          maximumRating: null,
+          currentRank: null,
+          maximumRank: null,
+          lastOnlineAt: null,
+          lastProfileSyncAt: null,
+          lastSyncStatus: create.lastSyncStatus ?? PlatformSyncStatus.NEVER_SYNCED,
+          lastSuccessfulApiAt: null,
+          lastFailedApiAt: null,
+          lastErrorCategory: null,
+          lastErrorMessage: null,
+          lastProcessedSubmissionId: null,
+          lastSubmissionSyncAt: null,
+          verifiedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        platformAccounts.push(created);
+        return created;
+      },
     },
     platformApiRateLimiter: {
       findUnique: async ({ where }: { where: { platform: Platform } }) =>
@@ -576,6 +633,10 @@ function createPhase5SubmissionsPrismaStub() {
         };
         launches.push(row);
         return row;
+      },
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const row = launches.find((l) => l.id === where.id);
+        return row ? hydrateLaunch(row) : null;
       },
       findFirst: async ({
         where,
@@ -1779,5 +1840,215 @@ describe('Phase 5 Challenge Launches, Codeforces Verification Engine & Admin Mod
       .expect(200);
     expect(prog.body.user.problemsSolved).toBe(0);
     expect(prog.body.levels[0].completedProblemCount).toBe(0);
+  });
+
+  it('verifies LeetCode submissions automatically via public GraphQL and supports zero-extension in-web confirmation fallback', async () => {
+    const token = await loginAs('alice@codecrush.dev');
+    const aliceUser = prismaStub.__state.users.find((u) => u.id === 'user-alice')!;
+    const bob = {
+      id: 'user-bob',
+      username: 'bob_lc',
+      displayName: 'Bob LC',
+      email: 'bob_lc@codecrush.dev',
+      passwordHash: aliceUser.passwordHash,
+      role: UserRole.USER,
+      avatar: 'compass-fox',
+      avatarUrl: null,
+      bio: null,
+      totalXP: 0,
+      currentLevel: 1,
+      completedLevels: 0,
+      streakDays: 0,
+      isDemo: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    prismaStub.__state.users.push(bob);
+    const bobToken = await loginAs('bob_lc@codecrush.dev');
+
+    await request(app.getHttpServer())
+      .post('/api/v1/platforms/accounts/leetcode')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ username: 'alice_lc' })
+      .expect(200);
+
+    const launchRes = await request(app.getHttpServer())
+      .post('/api/v1/challenges/launches')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ levelId: 'level-1', problemId: 'prob-lc-twosum' })
+      .expect(201);
+
+    const launchedSec = Math.floor(new Date(launchRes.body.launchedAt).getTime() / 1000);
+    let mode: 'pre_launch' | 'matched' | 'not_found' | 'rate_limited' = 'pre_launch';
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string | URL | { url?: string }, init?: RequestInit) => {
+        const href =
+          typeof input === 'string' || input instanceof URL
+            ? String(input)
+            : String(input.url ?? '');
+
+        if (href.includes('leetcode.com/graphql')) {
+          if ((init?.method ?? 'GET').toUpperCase() === 'GET') {
+            return Promise.resolve(
+              new Response('', {
+                status: 400,
+                headers: { 'set-cookie': 'csrftoken=csrf-test-token; Path=/' },
+              }),
+            );
+          }
+
+          const headers = (init?.headers ?? {}) as Record<string, string>;
+          expect(headers['x-csrftoken']).toBe('csrf-test-token');
+          expect(headers['Cookie']).toContain('csrftoken=csrf-test-token');
+
+          if (mode === 'rate_limited') {
+            return Promise.resolve(new Response('Rate limited', { status: 429 }));
+          }
+          if (mode === 'not_found') {
+            return Promise.resolve(
+              new Response(JSON.stringify({ data: { matchedUser: null } }), { status: 200 }),
+            );
+          }
+
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                data: {
+                  matchedUser: {
+                    username: 'alice_lc',
+                    profile: {
+                      realName: 'Alice LC',
+                      userAvatar: 'https://assets.leetcode.com/users/alice_lc/avatar.png',
+                      ranking: 12000,
+                    },
+                  },
+                  recentAcSubmissionList:
+                    mode === 'pre_launch'
+                      ? [
+                          {
+                            id: '910001',
+                            title: 'Two Sum',
+                            titleSlug: 'two-sum',
+                            timestamp: String(launchedSec - 300),
+                          },
+                        ]
+                      : [
+                          {
+                            id: '910002',
+                            title: 'Two Sum',
+                            titleSlug: 'two-sum',
+                            timestamp: String(launchedSec + 15),
+                          },
+                        ],
+                },
+              }),
+              { status: 200 },
+            ),
+          );
+        }
+
+        return realFetch(input as string | URL, init);
+      }),
+    );
+
+    // 1. Pre-launch submission produces helpful warning without completing
+    const preSync = await request(app.getHttpServer())
+      .post('/api/v1/challenges/leetcode/sync')
+      .set('Authorization', `Bearer ${token}`)
+      .send({})
+      .expect(200);
+    expect(preSync.body.matchedCompletions).toBe(0);
+    expect(preSync.body.warnings.join(' ')).toMatch(/before your CodeCrush launch/i);
+
+    // 2. Post-launch AC submission records LEETCODE_API + PLATFORM_VERIFIED and upgrades account
+    mode = 'matched';
+    const postSync = await request(app.getHttpServer())
+      .post('/api/v1/challenges/leetcode/sync')
+      .set('Authorization', `Bearer ${token}`)
+      .send({})
+      .expect(200);
+
+    expect(postSync.body.matchedCompletions).toBe(1);
+    expect(postSync.body.newlyVerifiedAccount).toBe(true);
+    expect(prismaStub.__state.completions).toHaveLength(1);
+    expect(prismaStub.__state.completions[0]?.verificationMethod).toBe(
+      VerificationMethod.LEETCODE_API,
+    );
+    expect(prismaStub.__state.completions[0]?.verificationStatus).toBe(
+      CompletionVerificationStatus.PLATFORM_VERIFIED,
+    );
+    expect(prismaStub.__state.completions[0]?.platformSubmissionId).toBe('910002');
+    expect(prismaStub.__state.completions[0]?.verified).toBe(true);
+    const aliceLcAccount = prismaStub.__state.platformAccounts.find(
+      (pa) => pa.userId === 'user-alice' && pa.platform === Platform.LEETCODE,
+    );
+    expect(aliceLcAccount?.connectionStatus).toBe(PlatformConnectionStatus.VERIFIED);
+
+    // 3. Anti-replay: another account linking alice_lc cannot claim submission 910002
+    await request(app.getHttpServer())
+      .post('/api/v1/platforms/accounts/leetcode')
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({ username: 'alice_lc' })
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/api/v1/challenges/launches')
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({ levelId: 'level-1', problemId: 'prob-lc-twosum' })
+      .expect(201);
+
+    const replaySync = await request(app.getHttpServer())
+      .post('/api/v1/challenges/leetcode/sync')
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({})
+      .expect(200);
+    expect(replaySync.body.matchedCompletions).toBe(0);
+
+    // 4. Rate limit & nonexistent handle errors surface cleanly
+    mode = 'rate_limited';
+    await request(app.getHttpServer())
+      .post('/api/v1/challenges/leetcode/sync')
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({})
+      .expect(429);
+
+    mode = 'not_found';
+    await request(app.getHttpServer())
+      .post('/api/v1/challenges/leetcode/sync')
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({})
+      .expect(400);
+
+    // 5. Fallback: Bob confirms via direct in-web Confirm Solved without any Chrome extension
+    const bobLaunch = prismaStub.__state.launches.find(
+      (l) => l.userId === bob.id && l.problemId === 'prob-lc-twosum',
+    )!;
+    const cfLaunch = await request(app.getHttpServer())
+      .post('/api/v1/challenges/launches')
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({ levelId: 'level-1', problemId: 'prob-cf-4a' })
+      .expect(201);
+
+    // Rejects Codeforces launch on LeetCode manual endpoint and cross-user launch
+    await request(app.getHttpServer())
+      .post('/api/v1/challenges/leetcode/confirm')
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({ launchId: cfLaunch.body.id })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post('/api/v1/challenges/leetcode/confirm')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ launchId: bobLaunch.id })
+      .expect(403);
+
+    const webConfirm = await request(app.getHttpServer())
+      .post('/api/v1/challenges/leetcode/confirm')
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({ launchId: bobLaunch.id })
+      .expect(200);
+
+    expect(webConfirm.body.verificationMethod).toBe(VerificationMethod.LEETCODE_USER_CONFIRMATION);
+    expect(webConfirm.body.verificationStatus).toBe(CompletionVerificationStatus.USER_CONFIRMED);
   });
 });

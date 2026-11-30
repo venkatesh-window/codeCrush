@@ -29,7 +29,7 @@ const POLICY_SECTIONS: Record<
       },
       {
         heading: '3. External Platform Verification',
-        body: 'Codeforces usernames use read-only official Codeforces public API data for automated verification. LeetCode associations and the CodeCrush Companion Chrome extension record explicit user-confirmed completions when you click confirm on an active supported LeetCode URL.',
+        body: 'Codeforces and LeetCode usernames use read-only public submission metadata for automated post-launch verification without browser extensions, cookies, or passwords. Direct Honor System / optional Chrome extension confirmations record explicit user-confirmed completions when requested.',
       },
       {
         heading: '4. Visibility, Export & Account Deletion',

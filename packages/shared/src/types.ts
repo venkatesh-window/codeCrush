@@ -498,6 +498,15 @@ export interface CodeforcesSubmissionSyncResponse {
   warnings: string[];
 }
 
+export interface LeetCodeSubmissionSyncResponse {
+  syncedAt: string;
+  handle: string;
+  processedSubmissions: number;
+  matchedCompletions: number;
+  newlyVerifiedAccount: boolean;
+  warnings: string[];
+}
+
 export interface ExtensionPairingCodeResponse {
   pairingCode: string;
   expiresAt: string;

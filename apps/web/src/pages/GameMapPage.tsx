@@ -13,7 +13,9 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  Platform,
   PlatformConnectionStatus,
+  ProblemChallengeState,
   computeXPTierProgress,
   type Level,
   type UserProfile,
@@ -31,11 +33,17 @@ import { useDismissNotificationMutation } from '@/features/gamification/hooks/us
 import { LevelDetailsModal } from '@/features/map/components/LevelDetailsModal';
 import { WorldNavBar } from '@/features/map/components/WorldNavBar';
 import { WorldSection } from '@/features/map/components/WorldSection';
-import { usePlatformAccountsQuery } from '@/features/platforms/hooks/usePlatformAccounts';
+import {
+  useConnectCodeforcesMutation,
+  useConnectLeetCodeMutation,
+  usePlatformAccountsQuery,
+} from '@/features/platforms/hooks/usePlatformAccounts';
 import { useSettingsStore } from '@/features/settings/store/settingsStore';
 import {
+  useConfirmWebLeetCodeMutation,
   useCreateChallengeLaunchMutation,
   useSyncCodeforcesSubmissionsMutation,
+  useSyncLeetCodeSubmissionsMutation,
 } from '@/features/submissions/hooks/useSubmissions';
 
 interface GameMapPageProps {
@@ -52,7 +60,15 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
   const platformAccountsQuery = usePlatformAccountsQuery(!isDemoMode);
   const createLaunchMutation = useCreateChallengeLaunchMutation();
   const syncCodeforcesMutation = useSyncCodeforcesSubmissionsMutation();
+  const syncLeetCodeMutation = useSyncLeetCodeSubmissionsMutation();
+  const confirmWebLeetCodeMutation = useConfirmWebLeetCodeMutation();
+  const connectLeetCodeMutation = useConnectLeetCodeMutation();
+  const connectCodeforcesMutation = useConnectCodeforcesMutation();
   const dismissNotificationMutation = useDismissNotificationMutation();
+
+  const [autoSyncNotice, setAutoSyncNotice] = React.useState<string | null>(null);
+  const lastAutoSyncAtRef = React.useRef(0);
+  const autoSyncBusyRef = React.useRef(false);
 
   const hasLinkedCodeforces = React.useMemo(() => {
     const cf = platformAccountsQuery.data?.codeforces;
@@ -63,6 +79,16 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
       cf.connectionStatus !== PlatformConnectionStatus.DISCONNECTED,
     );
   }, [platformAccountsQuery.data?.codeforces]);
+
+  const hasLinkedLeetCode = React.useMemo(() => {
+    const lc = platformAccountsQuery.data?.leetcode;
+    return Boolean(
+      lc &&
+      lc.platformUsername &&
+      lc.connectionStatus !== PlatformConnectionStatus.NOT_CONNECTED &&
+      lc.connectionStatus !== PlatformConnectionStatus.DISCONNECTED,
+    );
+  }, [platformAccountsQuery.data?.leetcode]);
 
   const openDemoModal = useDemoGameStore((state) => state.openLevelModal);
   const closeDemoModal = useDemoGameStore((state) => state.closeLevelModal);
@@ -170,6 +196,89 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
     () => worlds.find((w) => w.id === selectedLevel?.worldId),
     [worlds, selectedLevel?.worldId],
   );
+
+  const activeLaunchPlatforms = React.useMemo(() => {
+    let hasActiveLc = false;
+    let hasActiveCf = false;
+    if (!isDemoMode) {
+      for (const lv of levels) {
+        for (const p of lv.problems) {
+          if (!p.isCompleted && p.challengeState === ProblemChallengeState.CHALLENGE_ACTIVE) {
+            if (p.platform === Platform.LEETCODE) hasActiveLc = true;
+            else if (p.platform === Platform.CODEFORCES) hasActiveCf = true;
+          }
+        }
+      }
+    }
+    return { hasActiveLc, hasActiveCf };
+  }, [isDemoMode, levels]);
+
+  const syncCodeforcesMutate = syncCodeforcesMutation.mutateAsync;
+  const syncLeetCodeMutate = syncLeetCodeMutation.mutateAsync;
+
+  React.useEffect(() => {
+    if (isDemoMode || !user) return;
+    const shouldSyncLc = hasLinkedLeetCode && activeLaunchPlatforms.hasActiveLc;
+    const shouldSyncCf = hasLinkedCodeforces && activeLaunchPlatforms.hasActiveCf;
+    if (!shouldSyncLc && !shouldSyncCf) return;
+
+    const triggerAutoSync = () => {
+      if (document.visibilityState === 'hidden' || autoSyncBusyRef.current) return;
+      const nowMs = Date.now();
+      if (nowMs - lastAutoSyncAtRef.current < 12_000) return;
+
+      lastAutoSyncAtRef.current = nowMs;
+      autoSyncBusyRef.current = true;
+
+      const tasks: Array<Promise<{ matchedCompletions: number }>> = [];
+      if (shouldSyncLc) {
+        tasks.push(syncLeetCodeMutate());
+      }
+      if (shouldSyncCf) {
+        tasks.push(syncCodeforcesMutate());
+      }
+
+      void Promise.allSettled(tasks)
+        .then((results) => {
+          let totalMatched = 0;
+          for (const res of results) {
+            if (res.status === 'fulfilled') {
+              totalMatched += res.value.matchedCompletions;
+            }
+          }
+          if (totalMatched > 0) {
+            setAutoSyncNotice(
+              `Synced ${totalMatched} new verified submission${totalMatched === 1 ? '' : 's'} automatically!`,
+            );
+          }
+        })
+        .finally(() => {
+          autoSyncBusyRef.current = false;
+        });
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        triggerAutoSync();
+      }
+    };
+
+    window.addEventListener('focus', triggerAutoSync);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('focus', triggerAutoSync);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [
+    activeLaunchPlatforms.hasActiveCf,
+    activeLaunchPlatforms.hasActiveLc,
+    hasLinkedCodeforces,
+    hasLinkedLeetCode,
+    isDemoMode,
+    syncCodeforcesMutate,
+    syncLeetCodeMutate,
+    user,
+  ]);
 
   if (!isDemoMode && authData.isError) {
     return (
@@ -365,6 +474,26 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
           ) : null}
         </div>
 
+        {autoSyncNotice && !isDemoMode ? (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-emerald-500/40 bg-[var(--status-success-bg)] px-4 py-3 text-sm"
+          >
+            <div className="flex items-center gap-2.5 font-semibold text-[var(--text-primary)]">
+              <Sparkles className="h-4 w-4 text-[var(--status-success)]" aria-hidden="true" />
+              <span>{autoSyncNotice}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAutoSyncNotice(null)}
+              aria-label="Dismiss sync notification"
+              className="rounded-full p-1 text-[var(--text-secondary)] hover:bg-black/10 cursor-pointer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
         {isDemoMode && lastUnlockedLevelNumber ? (
           <div
             role="status"
@@ -468,6 +597,12 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
         onSyncCodeforces={() => syncCodeforcesMutation.mutateAsync()}
         isSyncingCodeforces={syncCodeforcesMutation.isPending}
         hasLinkedCodeforces={hasLinkedCodeforces}
+        onSyncLeetCode={() => syncLeetCodeMutation.mutateAsync()}
+        isSyncingLeetCode={syncLeetCodeMutation.isPending}
+        hasLinkedLeetCode={hasLinkedLeetCode}
+        onConfirmLeetCode={(launchId) => confirmWebLeetCodeMutation.mutateAsync(launchId)}
+        onQuickConnectLeetCode={(username) => connectLeetCodeMutation.mutateAsync(username)}
+        onQuickConnectCodeforces={(handle) => connectCodeforcesMutation.mutateAsync(handle)}
       />
 
       {!isDemoMode ? (

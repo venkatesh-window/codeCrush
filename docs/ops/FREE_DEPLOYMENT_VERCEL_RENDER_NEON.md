@@ -93,13 +93,29 @@ Sign in at `https://<your-vercel-app>.vercel.app/login`, open `/admin`, import y
 
 ---
 
-## Step 6: Use the Chrome Extension for $0 (Developer Mode)
+## Step 6: Distribute the Chrome Extension (Chrome Web Store OR Free Unpacked)
 
-Publishing publicly on Chrome Web Store costs a one-time `$5` Google developer fee. To run it **100% free**:
+CodeCrush works even **without** installing the extension (automatic public LeetCode & Codeforces verification + in-app confirmation). If you also want one-click browser companion pairing:
+
+### Option A — Microsoft Edge Add-ons Store (`$0`, Free 1-Click Store Install) OR Chrome Web Store (`$5` one-time Google fee)
+
+1. Build the production store zip pointing at your Render API (from PowerShell):
+   ```powershell
+   $env:VITE_API_BASE_URL = "https://<your-render-service>.onrender.com/api/v1"
+   pnpm --filter @codecrush/extension package:store
+   Remove-Item Env:\VITE_API_BASE_URL
+   ```
+   This generates `apps/extension/release/codecrush-companion-v0.3.0.zip` (also mirrored to `apps/web/public/downloads/codecrush-companion.zip` for 1-click `.zip` download directly from Settings).
+2. **Free (`$0`) Store route — Microsoft Edge Add-ons:** Upload the `.zip` free at Microsoft Partner Center (`Edge Add-ons`), copy your Store URL, and set `VITE_EDGE_ADDONS_URL` in **Vercel → Environment Variables**.
+3. **Google Chrome Web Store (`$5` one-time Google fee):** Upload the same `.zip` in Chrome Web Store Developer Console, copy your Store URL (`https://chromewebstore.google.com/detail/.../<32-char-id>`), and set `VITE_CHROME_WEB_STORE_URL` in Vercel _(and optionally `CHROME_EXTENSION_ALLOWED_IDS` in Render)_.
+4. Users click **Install Chrome Extension** / **Install Edge Extension** → install in 1 click → return to Settings / click **Connect Chrome Extension** to auto-pair in 1 click without typing a pairing code.
+
+### Option B — Free Local Developer Mode (`$0`, No Web Store Account)
 
 ```powershell
 $env:VITE_API_BASE_URL = "https://<your-render-service>.onrender.com/api/v1"
 pnpm --filter @codecrush/extension build
+Remove-Item Env:\VITE_API_BASE_URL
 ```
 
-Load `apps/extension/dist` via `chrome://extensions` → **Developer mode** → **Load unpacked**, then pair it from your live app's **Settings** page.
+Load `apps/extension/dist` via `chrome://extensions` → **Developer mode** → **Load unpacked**, then click **Connect Chrome Extension** in Settings to auto-pair in 1 click.

@@ -89,7 +89,9 @@ export class AchievementsService {
     const lcConfirmedCount = eligibleCompletions.filter(
       (c) =>
         c.platform === PrismaPlatform.LEETCODE &&
-        (c.verificationMethod === PrismaVerificationMethod.LEETCODE_USER_CONFIRMATION ||
+        (c.verificationMethod === PrismaVerificationMethod.LEETCODE_API ||
+          c.verificationMethod === PrismaVerificationMethod.LEETCODE_USER_CONFIRMATION ||
+          c.verificationStatus === PrismaVerificationStatus.PLATFORM_VERIFIED ||
           c.verificationStatus === PrismaVerificationStatus.USER_CONFIRMED),
     ).length;
     const distinctPlatformCount = (cfVerifiedCount > 0 ? 1 : 0) + (lcConfirmedCount > 0 ? 1 : 0);

@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  confirmWebLeetCodeChallenge,
   createChallengeLaunch,
   createExtensionPairingCode,
   fetchActiveChallengeLaunches,
   fetchExtensionStatus,
   revokeAllExtensions,
   syncCodeforcesSubmissions,
+  syncLeetCodeSubmissions,
 } from '@/lib/api';
 
 export const SUBMISSION_KEYS = {
@@ -43,6 +45,36 @@ export function useSyncCodeforcesSubmissionsMutation() {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['progression'] }),
         qc.invalidateQueries({ queryKey: ['platforms'] }),
+        qc.invalidateQueries({ queryKey: ['gamification'] }),
+        qc.invalidateQueries({ queryKey: SUBMISSION_KEYS.activeLaunches }),
+      ]);
+    },
+  });
+}
+
+export function useSyncLeetCodeSubmissionsMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => syncLeetCodeSubmissions(),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['progression'] }),
+        qc.invalidateQueries({ queryKey: ['platforms'] }),
+        qc.invalidateQueries({ queryKey: ['gamification'] }),
+        qc.invalidateQueries({ queryKey: SUBMISSION_KEYS.activeLaunches }),
+      ]);
+    },
+  });
+}
+
+export function useConfirmWebLeetCodeMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (launchId: string) => confirmWebLeetCodeChallenge(launchId),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['progression'] }),
+        qc.invalidateQueries({ queryKey: ['gamification'] }),
         qc.invalidateQueries({ queryKey: SUBMISSION_KEYS.activeLaunches }),
       ]);
     },

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "CodeCrush Companion",
-  "version": "0.2.0",
-  "description": "Pair your Chrome browser with CodeCrush and manually confirm accepted LeetCode challenges.",
+  "version": "0.3.0",
+  "description": "Pair your Chrome browser with CodeCrush in one click and confirm solved LeetCode challenges.",
   "action": {
     "default_popup": "popup.html",
     "default_title": "CodeCrush Companion"
@@ -11,5 +11,15 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "permissions": ["activeTab", "storage"]
+  "permissions": ["activeTab", "storage"],
+  "externally_connectable": {
+    "matches": ["https://codecrushsaga.vercel.app/*", "http://localhost/*"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://codecrushsaga.vercel.app/*", "http://localhost/*"],
+      "js": ["webBridge.js"],
+      "run_at": "document_idle"
+    }
+  ]
 }

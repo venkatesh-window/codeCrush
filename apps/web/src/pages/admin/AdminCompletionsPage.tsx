@@ -168,9 +168,10 @@ export function AdminCompletionsPage() {
               options={[
                 { value: '', label: 'All Methods' },
                 { value: VerificationMethod.CODEFORCES_API, label: 'Codeforces API' },
+                { value: VerificationMethod.LEETCODE_API, label: 'LeetCode Public API' },
                 {
                   value: VerificationMethod.LEETCODE_USER_CONFIRMATION,
-                  label: 'LeetCode Extension Confirmation',
+                  label: 'LeetCode Honor System / Extension',
                 },
               ]}
             />
@@ -222,7 +223,9 @@ export function AdminCompletionsPage() {
                     <p className="text-xs text-[var(--text-secondary)]">
                       {item.platformSubmissionId
                         ? `External Submission ID: ${item.platformSubmissionId}`
-                        : 'User self-reported via Chrome extension'}
+                        : item.metadata?.source === 'web_honor_system'
+                          ? 'User confirmed in web app (Honor System)'
+                          : 'User self-reported via Chrome extension'}
                       {item.launchedAt
                         ? ` | Launched: ${new Date(item.launchedAt).toLocaleString()}`
                         : ''}

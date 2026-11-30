@@ -99,6 +99,11 @@ export const EnvSchema = z
     CODEFORCES_SUBMISSION_PAGE_SIZE: z.coerce.number().int().min(1).max(1000).default(100),
     CODEFORCES_SUBMISSION_MAX_PAGES: z.coerce.number().int().min(1).max(20).default(5),
 
+    LEETCODE_GRAPHQL_URL: z.string().url().default('https://leetcode.com/graphql'),
+    LEETCODE_MIN_INTERVAL_MS: z.coerce.number().int().min(0).max(30000).default(800),
+    LEETCODE_TIMEOUT_MS: z.coerce.number().int().min(500).max(30000).default(8000),
+    LEETCODE_SUBMISSION_LIMIT: z.coerce.number().int().min(1).max(50).default(20),
+
     CHALLENGE_LAUNCH_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
     JWT_EXTENSION_ACCESS_SECRET: z.string().min(16).default(DEV_EXTENSION_ACCESS_SECRET),
     JWT_EXTENSION_REFRESH_SECRET: z.string().min(16).default(DEV_EXTENSION_REFRESH_SECRET),

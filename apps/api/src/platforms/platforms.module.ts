@@ -4,6 +4,7 @@ import { CodeforcesRateLimiterService } from './adapters/codeforces/codeforces-r
 import { CodeforcesAdapter } from './adapters/codeforces/codeforces.adapter';
 import { CodeforcesClient } from './adapters/codeforces/codeforces.client';
 import { LeetCodeAdapter } from './adapters/leetcode/leetcode.adapter';
+import { LeetCodeClient } from './adapters/leetcode/leetcode.client';
 import { PlatformRegistry } from './adapters/platform-registry';
 import { PlatformsController } from './platforms.controller';
 import { PlatformsService } from './platforms.service';
@@ -15,10 +16,17 @@ import { PlatformsService } from './platforms.service';
     CodeforcesRateLimiterService,
     CodeforcesClient,
     CodeforcesAdapter,
+    LeetCodeClient,
     LeetCodeAdapter,
     PlatformRegistry,
     PlatformsService,
   ],
-  exports: [PlatformsService, PlatformRegistry, CodeforcesClient, CodeforcesRateLimiterService],
+  exports: [
+    PlatformsService,
+    PlatformRegistry,
+    CodeforcesClient,
+    CodeforcesRateLimiterService,
+    LeetCodeClient,
+  ],
 })
 export class PlatformsModule {}
