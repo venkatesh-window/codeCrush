@@ -168,13 +168,18 @@ export function LevelDetailsModal({
     setLaunchError(null);
     setLaunchingProblemId(problem.id);
 
+    const alreadyActive = resolveChallengeState(problem) === ProblemChallengeState.CHALLENGE_ACTIVE;
+    const preOpened = alreadyActive
+      ? window.open(fallbackUrl, '_blank', 'noopener,noreferrer')
+      : null;
+
     try {
       const launch = onLaunchProblem
         ? await onLaunchProblem(level.id, problem.id)
         : await createChallengeLaunch(level.id, problem.id);
 
       const urlToOpen = launch.externalUrl || fallbackUrl;
-      const opened = window.open(urlToOpen, '_blank', 'noopener,noreferrer');
+      const opened = preOpened ?? window.open(urlToOpen, '_blank', 'noopener,noreferrer');
       setLaunchFeedback({
         problemId: problem.id,
         url: urlToOpen,

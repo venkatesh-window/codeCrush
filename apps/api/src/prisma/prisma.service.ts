@@ -22,13 +22,13 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   constructor(@Optional() @Inject(ConfigService) config?: ConfigService<AppEnv, true>) {
     const slowThreshold = config?.get('SLOW_QUERY_THRESHOLD_MS', { infer: true }) ?? 200;
     const enableQueryEvents = process.env['NODE_ENV'] !== 'test';
-    super(
-      enableQueryEvents
-        ? {
-            log: [{ emit: 'event', level: 'query' }],
-          }
-        : undefined,
-    );
+    super({
+      ...(enableQueryEvents ? { log: [{ emit: 'event', level: 'query' }] } : {}),
+      transactionOptions: {
+        maxWait: 15_000,
+        timeout: 45_000,
+      },
+    });
     this.slowQueryThresholdMs = slowThreshold;
 
     if (enableQueryEvents) {

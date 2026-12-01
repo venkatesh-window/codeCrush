@@ -2050,5 +2050,14 @@ describe('Phase 5 Challenge Launches, Codeforces Verification Engine & Admin Mod
 
     expect(webConfirm.body.verificationMethod).toBe(VerificationMethod.LEETCODE_USER_CONFIRMATION);
     expect(webConfirm.body.verificationStatus).toBe(CompletionVerificationStatus.USER_CONFIRMED);
+
+    // 6. Repeat LeetCode sync with matched submission stays idempotent without P2002
+    mode = 'matched';
+    const repeatSync = await request(app.getHttpServer())
+      .post('/api/v1/challenges/leetcode/sync')
+      .set('Authorization', `Bearer ${token}`)
+      .send({})
+      .expect(200);
+    expect(repeatSync.body.matchedCompletions).toBe(0);
   });
 });

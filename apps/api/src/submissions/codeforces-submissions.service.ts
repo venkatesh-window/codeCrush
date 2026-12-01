@@ -311,6 +311,20 @@ export class CodeforcesSubmissionsService {
           continue;
         }
 
+        const existingForProblem = await tx.userProblemCompletion.findUnique({
+          where: {
+            userId_problemId: {
+              userId: user.id,
+              problemId: matchedLaunch.problemId,
+            },
+          },
+          select: { id: true },
+        });
+        if (existingForProblem) {
+          existingProblemIds.add(matchedLaunch.problemId);
+          continue;
+        }
+
         const platformSubmissionId = String(submission.id);
         const duplicateExternal = await tx.userProblemCompletion.findUnique({
           where: {

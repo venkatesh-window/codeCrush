@@ -209,12 +209,18 @@ export class GamificationEventHandler {
     );
     totalBatchXP += achRes.xpAwardedDelta;
 
-    // Re-sync DailyActivity xpEarned after level/achievement bonuses landed cleanly.
-    await this.activityService.syncDailyActivityAndBonuses(tx, completion.userId, config, {
-      targetActivityDate: null,
-      mode: 'award',
-      now,
-    });
+    // Re-sync DailyActivity xpEarned only when downstream level/streak/achievement bonuses changed XP.
+    if (
+      streakRes.xpAwardedDelta !== 0 ||
+      unlockRes.xpAwardedDelta !== 0 ||
+      achRes.xpAwardedDelta !== 0
+    ) {
+      await this.activityService.syncDailyActivityAndBonuses(tx, completion.userId, config, {
+        targetActivityDate: null,
+        mode: 'award',
+        now,
+      });
+    }
 
     // 6. Persist unique completion celebration notifications so refreshes never replay them.
     for (const completedLvl of unlockRes.newlyCompletedLevels) {

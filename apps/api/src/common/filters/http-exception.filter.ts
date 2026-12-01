@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import type { Request, Response } from 'express';
 
 interface ErrorPayload {
@@ -55,16 +56,35 @@ export class HttpExceptionFilter implements ExceptionFilter {
         /(postgresql|postgres|mongodb(?:\+srv)?):\/\/[^\s]+/gi,
         '[REDACTED_URI]',
       );
+      const prismaCode =
+        exception instanceof Prisma.PrismaClientKnownRequestError ? exception.code : undefined;
+
       this.logger.error(
         JSON.stringify({
           event: 'unhandled_http_error',
           requestId: requestId ?? null,
           method: request.method,
           path: pathOnly,
+          ...(prismaCode ? { prismaCode } : {}),
           message: sanitizedMsg,
         }),
       );
-      if (process.env['NODE_ENV'] !== 'production') {
+
+      if (prismaCode === 'P2028' || prismaCode === 'P2024') {
+        statusCode = HttpStatus.SERVICE_UNAVAILABLE;
+        error = 'Service Unavailable';
+        message = 'The database took too long to save your progress. Please try again.';
+      } else if (prismaCode === 'P1001' || prismaCode === 'P1008' || prismaCode === 'P1017') {
+        statusCode = HttpStatus.SERVICE_UNAVAILABLE;
+        error = 'Service Unavailable';
+        message = 'Database connection is temporarily unavailable. Please try again shortly.';
+      } else if (prismaCode === 'P2002') {
+        statusCode = HttpStatus.CONFLICT;
+        error = 'Conflict';
+        message = 'This record was already saved. Refresh your view and try again.';
+      } else if (prismaCode) {
+        message = `Database error (${prismaCode}) occurred while processing your request.`;
+      } else if (process.env['NODE_ENV'] !== 'production') {
         message = sanitizedMsg;
       }
     }
