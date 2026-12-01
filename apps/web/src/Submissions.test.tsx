@@ -785,4 +785,157 @@ describe('Phase 5 Submission Tracking Web & Chrome Extension UI', () => {
       window.removeEventListener('message', bridgeListener);
     }
   });
+
+  it('auto-syncs launched LeetCode submissions on /map tab focus and updates user-progression cache live', async () => {
+    vi.stubGlobal(
+      'open',
+      vi.fn(() => ({}) as Window),
+    );
+    const profile = createProfile(UserRole.USER);
+    useAuthStore.getState().setSession({ accessToken: 'tok-lc-sync', user: profile });
+
+    let problemChallengeState: ProblemChallengeState = ProblemChallengeState.NOT_STARTED;
+    let problemCompleted = false;
+    let syncCallCount = 0;
+
+    const accounts = emptyPlatformAccounts();
+    accounts.leetcode = {
+      ...accounts.leetcode,
+      id: 'pa-lc-1',
+      platformUsername: 'VENKATESH-LC01',
+      normalizedUsername: 'venkatesh-lc01',
+      connectionStatus: PlatformConnectionStatus.LINKED_UNVERIFIED,
+      profileUrl: 'https://leetcode.com/u/VENKATESH-LC01/',
+    };
+
+    const buildProgression = () => {
+      const levels: Level[] = [
+        {
+          id: 'level-1',
+          levelNumber: 1,
+          worldId: 'world-1',
+          title: 'Pebble Crossing',
+          difficulty: Difficulty.EASY,
+          status: LevelStatus.CURRENT,
+          stars: 0,
+          isPublished: true,
+          completedProblemCount: problemCompleted ? 1 : 0,
+          problems: [
+            {
+              id: 'prob-max-avg',
+              title: 'Maximum Average Subarray I',
+              platform: Platform.LEETCODE,
+              externalProblemId: 'maximum-average-subarray-i',
+              externalProblemKey: 'maximum-average-subarray-i',
+              difficulty: Difficulty.EASY,
+              externalUrl: 'https://leetcode.com/problems/maximum-average-subarray-i/',
+              problemUrl: 'https://leetcode.com/problems/maximum-average-subarray-i/',
+              order: 1,
+              slotState: problemCompleted ? ProblemSlotState.COMPLETED : ProblemSlotState.AVAILABLE,
+              isCompleted: problemCompleted,
+              challengeState: problemChallengeState,
+              verificationMethod: problemCompleted ? VerificationMethod.LEETCODE_API : null,
+              verificationStatus: problemCompleted
+                ? CompletionVerificationStatus.PLATFORM_VERIFIED
+                : null,
+              activeLaunchId:
+                problemChallengeState === ProblemChallengeState.CHALLENGE_ACTIVE
+                  ? 'launch-1'
+                  : null,
+            },
+          ],
+        },
+      ];
+      return {
+        user: {
+          ...profile,
+          totalXP: problemCompleted ? 30 : 0,
+          problemsSolved: problemCompleted ? 1 : 0,
+        },
+        worlds: CANONICAL_WORLDS,
+        levels,
+        worldSummaries: CANONICAL_WORLDS.map((w, idx) => ({
+          worldId: w.id,
+          completedCount: 0,
+          totalCount: 20,
+          earnedStars: 0,
+          maxStars: 60,
+          isUnlocked: idx === 0,
+          isCompleted: false,
+        })),
+        totalStarsEarned: 0,
+        maxTotalStars: 300,
+      };
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const href = String(url);
+        const method = init?.method ?? 'GET';
+        if (href.endsWith('/api/v1/progression/me')) {
+          return new Response(JSON.stringify(buildProgression()), { status: 200 });
+        }
+        if (href.endsWith('/api/v1/platforms/accounts')) {
+          return new Response(JSON.stringify(accounts), { status: 200 });
+        }
+        if (href.endsWith('/api/v1/challenges/launches') && method === 'POST') {
+          problemChallengeState = ProblemChallengeState.CHALLENGE_ACTIVE;
+          return new Response(
+            JSON.stringify({
+              id: 'launch-1',
+              userId: 'user-1',
+              problemId: 'prob-max-avg',
+              levelId: 'level-1',
+              levelRevisionId: 'rev-1',
+              levelNumber: 1,
+              platform: Platform.LEETCODE,
+              externalProblemKey: 'maximum-average-subarray-i',
+              externalUrl: 'https://leetcode.com/problems/maximum-average-subarray-i/',
+              status: 'ACTIVE',
+              launchedAt: new Date().toISOString(),
+              expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+            }),
+            { status: 201 },
+          );
+        }
+        if (href.endsWith('/api/v1/challenges/leetcode/sync') && method === 'POST') {
+          syncCallCount += 1;
+          problemCompleted = true;
+          problemChallengeState = ProblemChallengeState.PLATFORM_VERIFIED;
+          return new Response(
+            JSON.stringify({
+              syncedAt: new Date().toISOString(),
+              handle: 'VENKATESH-LC01',
+              processedSubmissions: 1,
+              matchedCompletions: 1,
+              newlyVerifiedAccount: true,
+              warnings: [],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+      }),
+    );
+
+    renderAt('/map');
+
+    const levelBtn = await screen.findByRole('button', { name: /Level 1, Pebble Crossing/i });
+    fireEvent.click(levelBtn);
+
+    fireEvent.click(await screen.findByRole('button', { name: /Open Problem/i }));
+    expect(await screen.findByText('Challenge Active')).toBeInTheDocument();
+    expect(syncCallCount).toBe(0);
+
+    window.dispatchEvent(new Event('focus'));
+
+    await waitFor(() => {
+      expect(syncCallCount).toBeGreaterThanOrEqual(1);
+    });
+    expect(
+      await screen.findByText(/Synced 1 new verified submission automatically!/i),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Platform Verified')).toBeInTheDocument();
+  });
 });

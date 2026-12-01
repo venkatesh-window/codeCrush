@@ -67,8 +67,11 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
   const dismissNotificationMutation = useDismissNotificationMutation();
 
   const [autoSyncNotice, setAutoSyncNotice] = React.useState<string | null>(null);
+  const [autoSyncWarning, setAutoSyncWarning] = React.useState<string | null>(null);
   const lastAutoSyncAtRef = React.useRef(0);
   const autoSyncBusyRef = React.useRef(false);
+  const initialSyncedRef = React.useRef<{ lc: boolean; cf: boolean }>({ lc: false, cf: false });
+  const pendingLaunchRef = React.useRef<{ lc: boolean; cf: boolean }>({ lc: false, cf: false });
 
   const hasLinkedCodeforces = React.useMemo(() => {
     const cf = platformAccountsQuery.data?.codeforces;
@@ -198,8 +201,8 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
   );
 
   const activeLaunchPlatforms = React.useMemo(() => {
-    let hasActiveLc = false;
-    let hasActiveCf = false;
+    let hasActiveLc = pendingLaunchRef.current.lc;
+    let hasActiveCf = pendingLaunchRef.current.cf;
     if (!isDemoMode) {
       for (const lv of levels) {
         for (const p of lv.problems) {
@@ -216,58 +219,112 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
   const syncCodeforcesMutate = syncCodeforcesMutation.mutateAsync;
   const syncLeetCodeMutate = syncLeetCodeMutation.mutateAsync;
 
-  React.useEffect(() => {
-    if (isDemoMode || !user) return;
-    const shouldSyncLc = hasLinkedLeetCode && activeLaunchPlatforms.hasActiveLc;
-    const shouldSyncCf = hasLinkedCodeforces && activeLaunchPlatforms.hasActiveCf;
-    if (!shouldSyncLc && !shouldSyncCf) return;
+  const runAutoSync = React.useCallback(
+    (opts: { syncLc: boolean; syncCf: boolean; ignoreCooldown?: boolean }) => {
+      if (isDemoMode || !user || autoSyncBusyRef.current) return;
+      if (!opts.syncLc && !opts.syncCf) return;
 
-    const triggerAutoSync = () => {
-      if (document.visibilityState === 'hidden' || autoSyncBusyRef.current) return;
       const nowMs = Date.now();
-      if (nowMs - lastAutoSyncAtRef.current < 12_000) return;
+      if (!opts.ignoreCooldown && nowMs - lastAutoSyncAtRef.current < 12_000) return;
 
       lastAutoSyncAtRef.current = nowMs;
       autoSyncBusyRef.current = true;
 
-      const tasks: Array<Promise<{ matchedCompletions: number }>> = [];
-      if (shouldSyncLc) {
-        tasks.push(syncLeetCodeMutate());
+      const tasks: Array<{ platform: Platform; promise: Promise<{ matchedCompletions: number }> }> =
+        [];
+      if (opts.syncLc) {
+        tasks.push({ platform: Platform.LEETCODE, promise: syncLeetCodeMutate() });
       }
-      if (shouldSyncCf) {
-        tasks.push(syncCodeforcesMutate());
+      if (opts.syncCf) {
+        tasks.push({ platform: Platform.CODEFORCES, promise: syncCodeforcesMutate() });
       }
 
-      void Promise.allSettled(tasks)
+      void Promise.allSettled(tasks.map((t) => t.promise))
         .then((results) => {
           let totalMatched = 0;
-          for (const res of results) {
+          const failureMessages: string[] = [];
+
+          results.forEach((res, idx) => {
             if (res.status === 'fulfilled') {
               totalMatched += res.value.matchedCompletions;
+              if (tasks[idx]?.platform === Platform.LEETCODE) {
+                pendingLaunchRef.current.lc = false;
+              } else if (tasks[idx]?.platform === Platform.CODEFORCES) {
+                pendingLaunchRef.current.cf = false;
+              }
+            } else {
+              const msg =
+                res.reason instanceof Error ? res.reason.message : 'Unable to sync right now.';
+              failureMessages.push(msg);
             }
-          }
+          });
+
           if (totalMatched > 0) {
+            setAutoSyncWarning(null);
             setAutoSyncNotice(
               `Synced ${totalMatched} new verified submission${totalMatched === 1 ? '' : 's'} automatically!`,
             );
+          } else if (failureMessages.length > 0) {
+            setAutoSyncWarning(failureMessages[0] ?? null);
           }
         })
         .finally(() => {
           autoSyncBusyRef.current = false;
         });
+    },
+    [isDemoMode, syncCodeforcesMutate, syncLeetCodeMutate, user],
+  );
+
+  React.useEffect(() => {
+    if (isDemoMode || !user || authData.isLoading) return;
+    if (levels.length === 0) return;
+
+    const syncLcOnce =
+      hasLinkedLeetCode &&
+      activeLaunchPlatforms.hasActiveLc &&
+      !pendingLaunchRef.current.lc &&
+      !initialSyncedRef.current.lc;
+    const syncCfOnce =
+      hasLinkedCodeforces &&
+      activeLaunchPlatforms.hasActiveCf &&
+      !pendingLaunchRef.current.cf &&
+      !initialSyncedRef.current.cf;
+
+    if (!syncLcOnce && !syncCfOnce) return;
+    if (syncLcOnce) initialSyncedRef.current.lc = true;
+    if (syncCfOnce) initialSyncedRef.current.cf = true;
+
+    runAutoSync({ syncLc: syncLcOnce, syncCf: syncCfOnce, ignoreCooldown: true });
+  }, [
+    activeLaunchPlatforms.hasActiveCf,
+    activeLaunchPlatforms.hasActiveLc,
+    authData.isLoading,
+    hasLinkedCodeforces,
+    hasLinkedLeetCode,
+    isDemoMode,
+    levels.length,
+    runAutoSync,
+    user,
+  ]);
+
+  React.useEffect(() => {
+    if (isDemoMode || !user) return;
+    if (!hasLinkedLeetCode && !hasLinkedCodeforces) return;
+
+    const handleReturn = () => {
+      if (document.visibilityState === 'hidden') return;
+      const syncLc =
+        hasLinkedLeetCode && (activeLaunchPlatforms.hasActiveLc || pendingLaunchRef.current.lc);
+      const syncCf =
+        hasLinkedCodeforces && (activeLaunchPlatforms.hasActiveCf || pendingLaunchRef.current.cf);
+      runAutoSync({ syncLc, syncCf });
     };
 
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        triggerAutoSync();
-      }
-    };
-
-    window.addEventListener('focus', triggerAutoSync);
-    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleReturn);
+    document.addEventListener('visibilitychange', handleReturn);
     return () => {
-      window.removeEventListener('focus', triggerAutoSync);
-      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleReturn);
+      document.removeEventListener('visibilitychange', handleReturn);
     };
   }, [
     activeLaunchPlatforms.hasActiveCf,
@@ -275,8 +332,7 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
     hasLinkedCodeforces,
     hasLinkedLeetCode,
     isDemoMode,
-    syncCodeforcesMutate,
-    syncLeetCodeMutate,
+    runAutoSync,
     user,
   ]);
 
@@ -494,6 +550,29 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
           </div>
         ) : null}
 
+        {autoSyncWarning && !isDemoMode ? (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-amber-500/40 bg-[var(--status-warning-bg)] px-4 py-3 text-sm"
+          >
+            <div className="flex items-center gap-2.5 text-xs font-medium text-[var(--text-primary)] sm:text-sm">
+              <AlertCircle
+                className="h-4 w-4 shrink-0 text-[var(--status-warning)]"
+                aria-hidden="true"
+              />
+              <span>{autoSyncWarning}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAutoSyncWarning(null)}
+              aria-label="Dismiss sync warning"
+              className="rounded-full p-1 text-[var(--text-secondary)] hover:bg-black/10 cursor-pointer"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
+
         {isDemoMode && lastUnlockedLevelNumber ? (
           <div
             role="status"
@@ -591,9 +670,19 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
         onSimulateSolveProblem={solveProblemDemo}
         onSimulateCompleteLevel={(lvNum) => completeLevelDemo(lvNum, 3)}
         onOpenNextLevel={(nextNum) => openModalForLevel(nextNum)}
-        onLaunchProblem={(levelId, problemId) =>
-          createLaunchMutation.mutateAsync({ levelId, problemId })
-        }
+        onLaunchProblem={async (levelId, problemId) => {
+          const targetProblem = levels
+            .find((lv) => lv.id === levelId)
+            ?.problems.find((p) => p.id === problemId);
+          if (targetProblem?.platform === Platform.LEETCODE) {
+            pendingLaunchRef.current.lc = true;
+            lastAutoSyncAtRef.current = 0;
+          } else if (targetProblem?.platform === Platform.CODEFORCES) {
+            pendingLaunchRef.current.cf = true;
+            lastAutoSyncAtRef.current = 0;
+          }
+          return createLaunchMutation.mutateAsync({ levelId, problemId });
+        }}
         onSyncCodeforces={() => syncCodeforcesMutation.mutateAsync()}
         isSyncingCodeforces={syncCodeforcesMutation.isPending}
         hasLinkedCodeforces={hasLinkedCodeforces}
@@ -601,8 +690,20 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
         isSyncingLeetCode={syncLeetCodeMutation.isPending}
         hasLinkedLeetCode={hasLinkedLeetCode}
         onConfirmLeetCode={(launchId) => confirmWebLeetCodeMutation.mutateAsync(launchId)}
-        onQuickConnectLeetCode={(username) => connectLeetCodeMutation.mutateAsync(username)}
-        onQuickConnectCodeforces={(handle) => connectCodeforcesMutation.mutateAsync(handle)}
+        onQuickConnectLeetCode={async (username) => {
+          const res = await connectLeetCodeMutation.mutateAsync(username);
+          if (activeLaunchPlatforms.hasActiveLc || pendingLaunchRef.current.lc) {
+            runAutoSync({ syncLc: true, syncCf: false, ignoreCooldown: true });
+          }
+          return res;
+        }}
+        onQuickConnectCodeforces={async (handle) => {
+          const res = await connectCodeforcesMutation.mutateAsync(handle);
+          if (activeLaunchPlatforms.hasActiveCf || pendingLaunchRef.current.cf) {
+            runAutoSync({ syncLc: false, syncCf: true, ignoreCooldown: true });
+          }
+          return res;
+        }}
       />
 
       {!isDemoMode ? (

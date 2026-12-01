@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AUTH_QUERY_KEYS } from '@/features/auth/hooks/useAuth';
 import type {
   AdminAdjustXPInput,
   UpdateAchievementDefinitionInput,
@@ -107,8 +108,8 @@ export function useUpdateDailyGoalMutation() {
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['gamification'] }),
-        qc.invalidateQueries({ queryKey: ['progression'] }),
-        qc.invalidateQueries({ queryKey: ['auth', 'profile'] }),
+        qc.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.progression }),
+        qc.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.profile }),
       ]);
     },
   });
@@ -121,8 +122,8 @@ export function useUpdateTimezoneMutation() {
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['gamification'] }),
-        qc.invalidateQueries({ queryKey: ['progression'] }),
-        qc.invalidateQueries({ queryKey: ['auth', 'profile'] }),
+        qc.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.progression }),
+        qc.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.profile }),
       ]);
     },
   });
@@ -133,7 +134,7 @@ export function useDismissNotificationMutation() {
   return useMutation({
     mutationFn: (notificationId: string) => dismissRewardNotification(notificationId),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['progression'] });
+      await qc.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.progression });
     },
   });
 }

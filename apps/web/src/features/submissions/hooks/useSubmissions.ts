@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AUTH_QUERY_KEYS } from '@/features/auth/hooks/useAuth';
 import {
   confirmWebLeetCodeChallenge,
   createChallengeLaunch,
@@ -30,7 +31,7 @@ export function useCreateChallengeLaunchMutation() {
       createChallengeLaunch(levelId, problemId),
     onSuccess: async () => {
       await Promise.all([
-        qc.invalidateQueries({ queryKey: ['progression'] }),
+        qc.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.progression }),
         qc.invalidateQueries({ queryKey: SUBMISSION_KEYS.activeLaunches }),
       ]);
     },
@@ -43,7 +44,8 @@ export function useSyncCodeforcesSubmissionsMutation() {
     mutationFn: () => syncCodeforcesSubmissions(),
     onSuccess: async () => {
       await Promise.all([
-        qc.invalidateQueries({ queryKey: ['progression'] }),
+        qc.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.progression }),
+        qc.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.profile }),
         qc.invalidateQueries({ queryKey: ['platforms'] }),
         qc.invalidateQueries({ queryKey: ['gamification'] }),
         qc.invalidateQueries({ queryKey: SUBMISSION_KEYS.activeLaunches }),
@@ -58,7 +60,8 @@ export function useSyncLeetCodeSubmissionsMutation() {
     mutationFn: () => syncLeetCodeSubmissions(),
     onSuccess: async () => {
       await Promise.all([
-        qc.invalidateQueries({ queryKey: ['progression'] }),
+        qc.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.progression }),
+        qc.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.profile }),
         qc.invalidateQueries({ queryKey: ['platforms'] }),
         qc.invalidateQueries({ queryKey: ['gamification'] }),
         qc.invalidateQueries({ queryKey: SUBMISSION_KEYS.activeLaunches }),
@@ -73,7 +76,8 @@ export function useConfirmWebLeetCodeMutation() {
     mutationFn: (launchId: string) => confirmWebLeetCodeChallenge(launchId),
     onSuccess: async () => {
       await Promise.all([
-        qc.invalidateQueries({ queryKey: ['progression'] }),
+        qc.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.progression }),
+        qc.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.profile }),
         qc.invalidateQueries({ queryKey: ['gamification'] }),
         qc.invalidateQueries({ queryKey: SUBMISSION_KEYS.activeLaunches }),
       ]);

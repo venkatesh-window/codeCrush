@@ -91,10 +91,20 @@ const CSRF_CACHE_TTL_MS = 15 * 60 * 1000;
 const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) CodeCrush/1.0 Safari/537.36';
 
-function extractCsrfCookie(setCookieHeader: string | null): string | null {
-  if (!setCookieHeader) return null;
-  const match = setCookieHeader.match(/csrftoken=([^;\s]+)/i);
-  return match?.[1] ?? null;
+function extractCsrfCookie(headers?: Headers | null): string | null {
+  if (!headers) return null;
+  const withGetSetCookie = headers as Headers & { getSetCookie?: () => string[] };
+  const cookieList =
+    typeof withGetSetCookie.getSetCookie === 'function'
+      ? withGetSetCookie.getSetCookie()
+      : [headers.get('set-cookie') ?? ''];
+  for (const rawCookie of cookieList) {
+    const match = rawCookie.match(/csrftoken=([^;\s,]+)/i);
+    if (match?.[1]) {
+      return match[1];
+    }
+  }
+  return null;
 }
 
 function normalizeSafeAvatarUrl(raw: unknown): string | null {
@@ -273,11 +283,24 @@ export class LeetCodeClient {
         method: 'GET',
         headers: {
           'User-Agent': DEFAULT_USER_AGENT,
+          'Accept-Language': 'en-US,en;q=0.9',
           Referer: 'https://leetcode.com',
         },
         signal: controller.signal,
       });
-      const token = extractCsrfCookie(res.headers?.get('set-cookie') ?? null);
+      let token = extractCsrfCookie(res.headers);
+      if (!token && endpoint.includes('/graphql')) {
+        const homeUrl = endpoint.replace(/\/graphql\/?$/, '/');
+        const homeRes = await fetch(homeUrl, {
+          method: 'GET',
+          headers: {
+            'User-Agent': DEFAULT_USER_AGENT,
+            'Accept-Language': 'en-US,en;q=0.9',
+          },
+          signal: controller.signal,
+        });
+        token = extractCsrfCookie(homeRes.headers);
+      }
       if (token) {
         this.cachedCsrf = { token, expiresAtMs: now + CSRF_CACHE_TTL_MS };
         return token;
@@ -312,6 +335,7 @@ export class LeetCodeClient {
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
+          'Accept-Language': 'en-US,en;q=0.9',
           Referer: 'https://leetcode.com',
           Origin: 'https://leetcode.com',
           'User-Agent': DEFAULT_USER_AGENT,
