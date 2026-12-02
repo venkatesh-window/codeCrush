@@ -20,9 +20,9 @@ export interface WorldLayoutGeometry {
 }
 
 const SVG_VIEWBOX_WIDTH = 1000;
-const TOP_PADDING_PX = 96;
-const ROW_SPACING_PX = 114;
-const BOTTOM_PADDING_PX = 96;
+const TOP_PADDING_PX = 94;
+const ROW_SPACING_PX = 104;
+const BOTTOM_PADDING_PX = 102;
 
 export function buildWorldLayoutGeometry(
   worldLevels: readonly Level[],
@@ -32,8 +32,8 @@ export function buildWorldLayoutGeometry(
   const ordered = direction === 'bottom-to-top' ? [...worldLevels].reverse() : [...worldLevels];
 
   const nodes: PositionedLevelNode[] = ordered.map((level, idx) => {
-    const phase = idx * 0.78 + worldIndex * 0.65;
-    const xPercent = Math.round((50 + Math.sin(phase) * 27) * 100) / 100;
+    const phase = idx * 0.82 + worldIndex * 0.7;
+    const xPercent = Math.round((50 + Math.sin(phase) * 26) * 100) / 100;
     const yPx = TOP_PADDING_PX + idx * ROW_SPACING_PX;
     return {
       level,
@@ -72,7 +72,7 @@ export function buildWorldLayoutGeometry(
   const totalHeightPx =
     nodes.length > 0
       ? TOP_PADDING_PX + (nodes.length - 1) * ROW_SPACING_PX + BOTTOM_PADDING_PX
-      : 300;
+      : 320;
 
   return {
     nodes,

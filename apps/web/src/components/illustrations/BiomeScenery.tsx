@@ -1,35 +1,334 @@
 import * as React from 'react';
 import { WorldTheme } from '@codecrush/shared';
+import type { PositionedLevelNode } from '@/features/map/mapGeometry';
 
 interface BiomeSceneryProps {
   theme: WorldTheme;
+  totalHeightPx?: number;
+  nodes?: readonly PositionedLevelNode[];
 }
 
-function CartographicGridOverlay() {
+function ValleyLandmark({ x, y, flip }: { x: number; y: number; flip: boolean }) {
+  const dir = flip ? -1 : 1;
   return (
-    <g aria-hidden="true">
-      <g
-        stroke="currentColor"
-        strokeWidth="1"
+    <g transform={`translate(${x}, ${y}) scale(${dir}, 1)`}>
+      <ellipse
+        cx="0"
+        cy="36"
+        rx="74"
+        ry="28"
+        fill="currentColor"
+        className="text-emerald-600/14 dark:text-emerald-950/55"
+      />
+      <ellipse
+        cx="14"
+        cy="24"
+        rx="52"
+        ry="20"
         fill="none"
-        className="text-slate-900/8 dark:text-slate-200/8"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        className="text-emerald-800/18 dark:text-emerald-300/15"
+      />
+      <circle
+        cx="-24"
+        cy="6"
+        r="22"
+        fill="currentColor"
+        className="text-emerald-600/24 dark:text-emerald-700/35"
+      />
+      <circle
+        cx="-12"
+        cy="-6"
+        r="17"
+        fill="currentColor"
+        className="text-emerald-500/26 dark:text-emerald-500/25"
+      />
+      <circle
+        cx="14"
+        cy="12"
+        r="16"
+        fill="currentColor"
+        className="text-emerald-700/20 dark:text-emerald-800/35"
+      />
+      <rect
+        x="26"
+        y="8"
+        width="24"
+        height="18"
+        rx="3"
+        fill="currentColor"
+        className="text-amber-800/28 dark:text-amber-600/25"
+      />
+      <polygon
+        points="22,9 38,-4 54,9"
+        fill="currentColor"
+        className="text-orange-700/32 dark:text-orange-500/30"
+      />
+    </g>
+  );
+}
+
+function MountainLandmark({ x, y, flip }: { x: number; y: number; flip: boolean }) {
+  const dir = flip ? -1 : 1;
+  return (
+    <g transform={`translate(${x}, ${y}) scale(${dir}, 1)`}>
+      <polygon
+        points="-68,46 -12,-38 42,46"
+        fill="currentColor"
+        className="text-blue-500/20 dark:text-blue-900/45"
+      />
+      <polygon
+        points="-12,-38 42,46 10,46 -12,-14"
+        fill="currentColor"
+        className="text-indigo-900/12 dark:text-slate-950/35"
+      />
+      <polygon
+        points="-12,-38 -31,-8 -14,-15 -2,-4 10,-12"
+        fill="currentColor"
+        className="text-white/70 dark:text-slate-200/25"
+      />
+      <polygon
+        points="10,46 48,-12 86,46"
+        fill="currentColor"
+        className="text-indigo-500/18 dark:text-indigo-900/40"
+      />
+      <polygon
+        points="48,-12 36,7 48,3 59,9"
+        fill="currentColor"
+        className="text-white/60 dark:text-slate-200/20"
+      />
+      <ellipse
+        cx="-26"
+        cy="52"
+        rx="46"
+        ry="12"
+        fill="currentColor"
+        className="text-sky-400/22 dark:text-sky-400/15"
+      />
+    </g>
+  );
+}
+
+function ForestLandmark({ x, y, flip }: { x: number; y: number; flip: boolean }) {
+  const dir = flip ? -1 : 1;
+  return (
+    <g transform={`translate(${x}, ${y}) scale(${dir}, 1)`}>
+      <ellipse
+        cx="0"
+        cy="40"
+        rx="68"
+        ry="20"
+        fill="currentColor"
+        className="text-teal-700/14 dark:text-teal-950/50"
+      />
+      <polygon
+        points="-32,-34 -60,22 -4,22"
+        fill="currentColor"
+        className="text-teal-700/26 dark:text-teal-600/28"
+      />
+      <polygon
+        points="-32,-12 -66,38 2,38"
+        fill="currentColor"
+        className="text-teal-800/22 dark:text-teal-700/28"
+      />
+      <polygon
+        points="18,-22 -6,28 42,28"
+        fill="currentColor"
+        className="text-emerald-700/24 dark:text-emerald-500/22"
+      />
+      <polygon
+        points="18,-2 -12,42 48,42"
+        fill="currentColor"
+        className="text-teal-900/18 dark:text-teal-800/28"
+      />
+      <circle
+        cx="-6"
+        cy="-18"
+        r="5"
+        fill="currentColor"
+        className="text-teal-300/60 dark:text-teal-300/45"
+      />
+      <circle
+        cx="44"
+        cy="-6"
+        r="4"
+        fill="currentColor"
+        className="text-emerald-300/60 dark:text-emerald-300/45"
+      />
+    </g>
+  );
+}
+
+function KingdomLandmark({ x, y, flip }: { x: number; y: number; flip: boolean }) {
+  const dir = flip ? -1 : 1;
+  return (
+    <g transform={`translate(${x}, ${y}) scale(${dir}, 1)`}>
+      <rect
+        x="-46"
+        y="-8"
+        width="28"
+        height="54"
+        rx="3"
+        fill="currentColor"
+        className="text-violet-600/22 dark:text-violet-900/45"
+      />
+      <polygon
+        points="-50,-8 -32,-34 -14,-8"
+        fill="currentColor"
+        className="text-purple-700/30 dark:text-violet-600/35"
+      />
+      <rect
+        x="-18"
+        y="16"
+        width="52"
+        height="30"
+        rx="2"
+        fill="currentColor"
+        className="text-violet-500/18 dark:text-violet-800/35"
+      />
+      <rect
+        x="24"
+        y="-16"
+        width="26"
+        height="62"
+        rx="3"
+        fill="currentColor"
+        className="text-violet-700/24 dark:text-violet-900/50"
+      />
+      <polygon
+        points="20,-16 37,-42 54,-16"
+        fill="currentColor"
+        className="text-amber-500/38 dark:text-amber-400/30"
+      />
+      <line
+        x1="37"
+        y1="-42"
+        x2="37"
+        y2="-56"
+        stroke="currentColor"
+        strokeWidth="2"
+        className="text-amber-600/45"
+      />
+      <polygon points="37,-56 54,-50 37,-44" fill="currentColor" className="text-amber-500/50" />
+    </g>
+  );
+}
+
+function CastleLandmark({ x, y, flip }: { x: number; y: number; flip: boolean }) {
+  const dir = flip ? -1 : 1;
+  return (
+    <g transform={`translate(${x}, ${y}) scale(${dir}, 1)`}>
+      <ellipse
+        cx="0"
+        cy="46"
+        rx="74"
+        ry="18"
+        fill="currentColor"
+        className="text-orange-600/18 dark:text-orange-600/16"
+      />
+      <polygon
+        points="-48,46 -48,-18 -30,-38 -12,-18 -12,46"
+        fill="currentColor"
+        className="text-amber-800/26 dark:text-amber-950/65"
+      />
+      <polygon
+        points="10,46 10,-26 30,-48 50,-26 50,46"
+        fill="currentColor"
+        className="text-orange-900/24 dark:text-stone-900/70"
+      />
+      <rect
+        x="-14"
+        y="12"
+        width="26"
+        height="34"
+        fill="currentColor"
+        className="text-amber-900/22 dark:text-stone-900/60"
+      />
+      <circle cx="-30" cy="-4" r="4" fill="currentColor" className="text-amber-400/75" />
+      <circle cx="30" cy="-10" r="5" fill="currentColor" className="text-orange-400/80" />
+      <circle cx="0" cy="26" r="4.5" fill="currentColor" className="text-amber-500/65" />
+    </g>
+  );
+}
+
+export function BiomeScenery({ theme, totalHeightPx = 1200, nodes = [] }: BiomeSceneryProps) {
+  const safeHeight = Math.max(600, totalHeightPx);
+  const landmarks = React.useMemo(() => {
+    if (nodes.length > 0) {
+      return nodes
+        .filter((_, idx) => idx % 2 === 1)
+        .map((node, idx) => {
+          // Place terrain scenery on the opposite side of the sinuous road so it never crowds labels.
+          const placeOnLeft = node.xPercent >= 50;
+          const x = placeOnLeft ? 120 + (idx % 2) * 35 : 880 - (idx % 2) * 35;
+          return { x, y: node.yPx, flip: placeOnLeft };
+        });
+    }
+    return [
+      { x: 140, y: Math.round(safeHeight * 0.25), flip: false },
+      { x: 860, y: Math.round(safeHeight * 0.52), flip: true },
+      { x: 145, y: Math.round(safeHeight * 0.78), flip: false },
+    ];
+  }, [nodes, safeHeight]);
+
+  const contourStep = 360;
+  const contourBands = Math.max(2, Math.ceil(safeHeight / contourStep));
+
+  return (
+    <svg
+      viewBox={`0 0 1000 ${safeHeight}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+    >
+      <g
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        className="text-slate-900/10 dark:text-slate-200/10"
       >
-        <path d="M 80 0 V 1200 M 280 0 V 1200 M 500 0 V 1200 M 720 0 V 1200 M 920 0 V 1200" />
-        <path d="M 0 180 H 1000 M 0 420 H 1000 M 0 660 H 1000 M 0 900 H 1000" />
+        {Array.from({ length: contourBands }).map((_, bandIdx) => {
+          const yBase = bandIdx * contourStep + 140;
+          return (
+            <g key={bandIdx}>
+              <path
+                d={`M -30 ${yBase} C 210 ${yBase - 70}, 380 ${yBase + 65}, 620 ${yBase - 25} C 790 ${yBase - 80}, 900 ${yBase + 40}, 1030 ${yBase - 15}`}
+              />
+              <path
+                d={`M -30 ${yBase + 48} C 220 ${yBase - 18}, 395 ${yBase + 110}, 635 ${yBase + 22} C 800 ${yBase - 32}, 905 ${yBase + 85}, 1030 ${yBase + 34}`}
+              />
+              <ellipse cx={bandIdx % 2 === 0 ? 155 : 845} cy={yBase + 150} rx="135" ry="70" />
+              <ellipse cx={bandIdx % 2 === 0 ? 155 : 845} cy={yBase + 150} rx="82" ry="42" />
+            </g>
+          );
+        })}
       </g>
+
+      {theme === WorldTheme.VALLEY ? (
+        <path
+          d={`M 895 -20 C 780 ${Math.round(safeHeight * 0.22)}, 930 ${Math.round(safeHeight * 0.45)}, 770 ${Math.round(safeHeight * 0.68)} C 670 ${Math.round(safeHeight * 0.84)}, 860 ${Math.round(safeHeight * 0.94)}, 740 ${safeHeight + 30}`}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="36"
+          strokeLinecap="round"
+          className="text-sky-400/20 dark:text-sky-400/12"
+        />
+      ) : null}
+
       <g
-        transform="translate(918, 86)"
-        className="text-slate-900/20 dark:text-slate-100/20"
+        transform="translate(918, 76)"
+        className="text-slate-900/25 dark:text-slate-100/25"
         fill="none"
         stroke="currentColor"
       >
-        <circle cx="0" cy="0" r="28" strokeWidth="1.2" strokeDasharray="3 3" />
-        <circle cx="0" cy="0" r="18" strokeWidth="1" />
-        <path d="M 0 -34 V 34 M -34 0 H 34" strokeWidth="1" />
-        <polygon points="0,-24 -5,-4 5,-4" fill="currentColor" stroke="none" />
+        <circle cx="0" cy="0" r="26" strokeWidth="1.2" strokeDasharray="3 3" />
+        <circle cx="0" cy="0" r="16" strokeWidth="1" />
+        <path d="M 0 -30 V 30 M -30 0 H 30" strokeWidth="1" />
+        <polygon points="0,-22 -4,-4 4,-4" fill="currentColor" stroke="none" />
         <text
           x="0"
-          y="-38"
+          y="-34"
           textAnchor="middle"
           fontSize="9"
           fontWeight="700"
@@ -40,193 +339,21 @@ function CartographicGridOverlay() {
           N
         </text>
       </g>
-    </g>
-  );
-}
 
-export function BiomeScenery({ theme }: BiomeSceneryProps) {
-  if (theme === WorldTheme.VALLEY) {
-    return (
-      <svg
-        viewBox="0 0 1000 1200"
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-      >
-        <CartographicGridOverlay />
-        <g
-          fill="none"
-          stroke="currentColor"
-          className="text-emerald-800/12 dark:text-emerald-300/12"
-          strokeWidth="1.5"
-        >
-          <path d="M -40 210 C 180 140, 320 290, 560 220 C 760 160, 880 260, 1040 190" />
-          <path d="M -40 250 C 170 185, 310 330, 555 260 C 760 205, 890 300, 1040 235" />
-          <path d="M 40 490 C 210 420, 290 540, 440 500 C 570 465, 650 390, 840 440" />
-          <ellipse cx="185" cy="760" rx="190" ry="95" />
-          <ellipse cx="185" cy="760" rx="135" ry="62" />
-          <ellipse cx="185" cy="760" rx="80" ry="34" />
-          <ellipse cx="835" cy="960" rx="180" ry="88" />
-          <ellipse cx="835" cy="960" rx="115" ry="52" />
-        </g>
-
-        <path
-          d="M 880 -20 C 790 140, 910 280, 790 460 C 680 625, 860 790, 770 1020 L 720 1220"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="44"
-          strokeLinecap="round"
-          className="text-sky-400/20 dark:text-sky-500/15"
-        />
-        <path
-          d="M 880 -20 C 790 140, 910 280, 790 460 C 680 625, 860 790, 770 1020 L 720 1220"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="16"
-          strokeLinecap="round"
-          className="text-sky-500/22 dark:text-sky-300/18"
-        />
-
-        <path
-          d="M0 980 Q240 870 510 950 T1000 900 L1000 1200 L0 1200 Z"
-          fill="currentColor"
-          className="text-emerald-500/12 dark:text-emerald-950/45"
-        />
-        <g fill="currentColor" className="text-emerald-700/16 dark:text-emerald-300/12">
-          <circle cx="92" cy="310" r="24" />
-          <circle cx="118" cy="322" r="18" />
-          <circle cx="132" cy="870" r="28" />
-          <circle cx="164" cy="884" r="20" />
-          <circle cx="882" cy="645" r="26" />
-          <circle cx="910" cy="662" r="18" />
-        </g>
-      </svg>
-    );
-  }
-
-  if (theme === WorldTheme.MOUNTAINS) {
-    return (
-      <svg
-        viewBox="0 0 1000 1200"
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-      >
-        <CartographicGridOverlay />
-        <g
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          className="text-blue-900/14 dark:text-sky-300/14"
-        >
-          <path d="M -30 340 L 140 230 L 290 310 L 440 190 L 620 295 L 810 170 L 1030 280" />
-          <path d="M -30 390 L 145 275 L 295 355 L 445 240 L 625 340 L 810 218 L 1030 330" />
-          <polygon points="175,680 90,770 155,830 265,785 250,700" />
-          <polygon points="175,705 120,766 160,806 238,776 226,718" />
-          <polygon points="825,840 720,940 805,1015 920,960 900,855" />
-          <polygon points="825,868 750,940 812,990 890,952 878,880" />
-        </g>
-
-        <g fill="currentColor" className="text-blue-500/12 dark:text-blue-900/35">
-          <polygon points="0,1200 165,790 355,1200" />
-          <polygon points="645,1200 845,730 1040,1200" />
-        </g>
-        <g fill="currentColor" className="text-white/45 dark:text-slate-200/15">
-          <polygon points="165,790 128,880 162,866 190,888 206,878" />
-          <polygon points="845,730 798,844 840,828 874,854 896,842" />
-        </g>
-      </svg>
-    );
-  }
-
-  if (theme === WorldTheme.FOREST) {
-    return (
-      <svg
-        viewBox="0 0 1000 1200"
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-      >
-        <CartographicGridOverlay />
-        <g
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          className="text-teal-900/14 dark:text-teal-300/14"
-        >
-          <path d="M 60 170 Q 240 240 160 410 T 210 720" />
-          <path d="M 95 160 Q 275 235 195 405 T 245 715" />
-          <ellipse cx="830" cy="480" rx="160" ry="120" />
-          <ellipse cx="830" cy="480" rx="108" ry="76" />
-          <ellipse cx="170" cy="960" rx="150" ry="90" />
-        </g>
-        <g fill="currentColor" className="text-teal-700/15 dark:text-teal-300/12">
-          <polygon points="88,230 48,340 128,340" />
-          <polygon points="88,285 40,405 136,405" />
-          <polygon points="905,360 860,480 950,480" />
-          <polygon points="905,425 852,555 958,555" />
-          <polygon points="120,860 80,970 160,970" />
-        </g>
-        <circle cx="155" cy="640" r="6" fill="currentColor" className="text-teal-500/40" />
-        <circle cx="835" cy="790" r="5" fill="currentColor" className="text-teal-500/40" />
-      </svg>
-    );
-  }
-
-  if (theme === WorldTheme.KINGDOM) {
-    return (
-      <svg
-        viewBox="0 0 1000 1200"
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-      >
-        <CartographicGridOverlay />
-        <g
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          className="text-violet-900/15 dark:text-violet-300/15"
-        >
-          <rect x="65" y="180" width="130" height="130" rx="6" />
-          <rect x="85" y="200" width="90" height="90" rx="4" />
-          <circle cx="855" cy="540" r="110" />
-          <circle cx="855" cy="540" r="72" />
-          <path d="M 100 880 H 900" strokeDasharray="8 10" />
-        </g>
-        <g fill="currentColor" className="text-violet-600/12 dark:text-violet-400/14">
-          <rect x="74" y="760" width="76" height="250" rx="4" />
-          <polygon points="74,760 112,700 150,760" />
-          <rect x="850" y="740" width="78" height="270" rx="4" />
-          <polygon points="850,740 889,675 928,740" />
-        </g>
-      </svg>
-    );
-  }
-
-  return (
-    <svg
-      viewBox="0 0 1000 1200"
-      preserveAspectRatio="xMidYMid slice"
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-0 h-full w-full"
-    >
-      <CartographicGridOverlay />
-      <g
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        className="text-amber-900/16 dark:text-amber-400/16"
-      >
-        <ellipse cx="185" cy="360" rx="150" ry="110" />
-        <ellipse cx="185" cy="360" rx="95" ry="66" />
-        <ellipse cx="825" cy="790" rx="175" ry="120" />
-        <ellipse cx="825" cy="790" rx="112" ry="74" />
-      </g>
-      <g fill="currentColor" className="text-amber-700/15 dark:text-amber-500/14">
-        <polygon points="65,1040 65,780 112,715 159,780 159,1040" />
-        <polygon points="842,1040 842,755 894,688 946,755 946,1040" />
-      </g>
+      {landmarks.map((item, idx) => {
+        switch (theme) {
+          case WorldTheme.VALLEY:
+            return <ValleyLandmark key={idx} x={item.x} y={item.y} flip={item.flip} />;
+          case WorldTheme.MOUNTAINS:
+            return <MountainLandmark key={idx} x={item.x} y={item.y} flip={item.flip} />;
+          case WorldTheme.FOREST:
+            return <ForestLandmark key={idx} x={item.x} y={item.y} flip={item.flip} />;
+          case WorldTheme.KINGDOM:
+            return <KingdomLandmark key={idx} x={item.x} y={item.y} flip={item.flip} />;
+          case WorldTheme.CASTLE:
+            return <CastleLandmark key={idx} x={item.x} y={item.y} flip={item.flip} />;
+        }
+      })}
     </svg>
   );
 }

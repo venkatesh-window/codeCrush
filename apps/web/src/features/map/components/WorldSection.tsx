@@ -153,7 +153,11 @@ export function WorldSection({
         className="map-grid-surface relative w-full"
         style={{ height: `${geometry.totalHeightPx}px` }}
       >
-        <BiomeScenery theme={world.theme} />
+        <BiomeScenery
+          theme={world.theme}
+          totalHeightPx={geometry.totalHeightPx}
+          nodes={geometry.nodes}
+        />
 
         <div
           aria-hidden="true"
@@ -174,19 +178,19 @@ export function WorldSection({
             <g key={segment.id}>
               <path
                 d={segment.d}
-                transform="translate(0, 4)"
+                transform="translate(0, 5)"
                 fill="none"
-                stroke="rgba(15, 23, 42, 0.14)"
-                strokeWidth="34"
+                stroke="rgba(15, 23, 42, 0.16)"
+                strokeWidth="40"
                 strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
-                opacity={segment.isUnlocked ? 0.9 : 0.4}
+                opacity={segment.isUnlocked ? 0.95 : 0.45}
               />
               <path
                 d={segment.d}
                 fill="none"
                 stroke={visual.pathEdgeVar}
-                strokeWidth="32"
+                strokeWidth="36"
                 strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
                 opacity={segment.isUnlocked ? 0.95 : 0.55}
@@ -195,7 +199,7 @@ export function WorldSection({
                 d={segment.d}
                 fill="none"
                 stroke={visual.pathVar}
-                strokeWidth="22"
+                strokeWidth="24"
                 strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
                 opacity={segment.isUnlocked ? 1 : 0.72}
@@ -205,7 +209,7 @@ export function WorldSection({
                   d={segment.d}
                   fill="none"
                   stroke={visual.accentVar}
-                  strokeWidth="6"
+                  strokeWidth="7"
                   strokeLinecap="round"
                   vectorEffect="non-scaling-stroke"
                   opacity="0.95"
@@ -215,7 +219,7 @@ export function WorldSection({
                   d={segment.d}
                   fill="none"
                   stroke={visual.pathEdgeVar}
-                  strokeWidth="3"
+                  strokeWidth="3.5"
                   strokeLinecap="round"
                   strokeDasharray="8 12"
                   vectorEffect="non-scaling-stroke"

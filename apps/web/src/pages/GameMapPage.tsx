@@ -1,6 +1,17 @@
 import * as React from 'react';
 import { Link } from 'react-router';
-import { AlertCircle, Crown, Flame, RotateCcw, Sparkles, Star, Target, X, Zap } from 'lucide-react';
+import {
+  AlertCircle,
+  Crown,
+  Flame,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Star,
+  Target,
+  X,
+  Zap,
+} from 'lucide-react';
 import {
   Platform,
   PlatformConnectionStatus,
@@ -21,6 +32,7 @@ import { LevelCompletionCelebrationModal } from '@/features/gamification/compone
 import { useDismissNotificationMutation } from '@/features/gamification/hooks/useGamification';
 import { LevelDetailsModal } from '@/features/map/components/LevelDetailsModal';
 import { WorldNavBar } from '@/features/map/components/WorldNavBar';
+import { WorldOverviewStrip } from '@/features/map/components/WorldOverviewStrip';
 import { WorldSection } from '@/features/map/components/WorldSection';
 import {
   useConnectCodeforcesMutation,
@@ -458,8 +470,27 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
                     <span>Reset Demo</span>
                   </Button>
                 ) : null}
+
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => openModalForLevel(currentLevelNumber)}
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  <span>Play Lv. {currentLevelNumber}</span>
+                </Button>
               </div>
             </div>
+
+            {worldSummaries.length > 0 ? (
+              <WorldOverviewStrip
+                worlds={worlds}
+                summaries={worldSummaries}
+                activeWorldId={activeWorldId}
+                currentLevelNumber={currentLevelNumber}
+                onSelectWorld={handleJumpToWorld}
+              />
+            ) : null}
 
             {!isDemoMode && user ? (
               <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-subtle)] pt-3.5 sm:grid-cols-2">
