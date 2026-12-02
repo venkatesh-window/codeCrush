@@ -136,6 +136,7 @@ function ThemeAndMotionSync() {
 
   React.useEffect(() => {
     document.documentElement.setAttribute('data-theme', themeMode);
+    document.documentElement.style.colorScheme = themeMode;
   }, [themeMode]);
 
   React.useEffect(() => {
@@ -163,6 +164,7 @@ export function AppRoutes() {
 
   return (
     <AppShell>
+      <ThemeAndMotionSync />
       <React.Suspense fallback={<RouteLoadingFallback />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
@@ -559,7 +561,6 @@ export function AppRoutes() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeAndMotionSync />
       <SessionBootstrap />
       <BrowserRouter>
         <AppRoutes />

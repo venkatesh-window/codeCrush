@@ -65,7 +65,7 @@ export function LevelNode({
   const stateSurfaceClass = isLocked
     ? 'bg-[var(--status-locked-bg)] text-[var(--status-locked-ink)] border-2 border-[var(--border-strong)] border-b-4 cursor-not-allowed opacity-90'
     : isCompleted
-      ? 'bg-emerald-500 text-white border-2 border-emerald-700 border-b-[5px] border-b-emerald-800 hover:bg-emerald-400 cursor-pointer'
+      ? 'bg-emerald-600 text-white border-2 border-emerald-800 border-b-[5px] border-b-emerald-900 hover:bg-emerald-500 cursor-pointer'
       : isCurrent || isInProgress
         ? cn(
             visual.nodeBgClass,
@@ -105,17 +105,24 @@ export function LevelNode({
         stateSurfaceClass,
       )}
     >
+      {!isLocked ? (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-1.5 rounded-full border border-white/25"
+        />
+      ) : null}
+
       {isCurrent && !reducedMotion ? (
         <motion.span
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-2 rounded-full border-2 border-amber-400/80"
+          className="pointer-events-none absolute -inset-2.5 rounded-full border-2 border-amber-400/85"
           animate={{ scale: [1, 1.12, 1], opacity: [0.85, 0.25, 0.85] }}
           transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
         />
       ) : isCurrent ? (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-2 rounded-full border-2 border-amber-400"
+          className="pointer-events-none absolute -inset-2.5 rounded-full border-2 border-amber-400"
         />
       ) : null}
 
@@ -211,7 +218,7 @@ export function LevelNode({
         <motion.div
           animate={!reducedMotion ? { y: [0, -4, 0] } : undefined}
           transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-          className="mb-1.5 inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-amber-600 bg-amber-400 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-950 shadow-md"
+          className="mb-1.5 inline-flex items-center gap-1 rounded-[var(--radius-pill)] border border-amber-600 bg-amber-400 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-950 shadow-md"
         >
           <Flag className="h-3 w-3 fill-current" aria-hidden="true" />
           <span>Current</span>
@@ -228,17 +235,17 @@ export function LevelNode({
 
       <div className="mt-1.5 flex flex-col items-center gap-1 text-center">
         {isCompleted || (isInProgress && level.stars > 0) ? (
-          <div className="rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)]/92 px-2 py-0.5 shadow-xs">
+          <div className="rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-card)]/95 px-2 py-0.5 shadow-xs">
             <StarRating stars={level.stars} size="sm" />
           </div>
         ) : null}
 
         <span
           className={cn(
-            'max-w-[132px] truncate rounded-[var(--radius-pill)] border px-2 py-0.5 text-[11px] font-semibold backdrop-blur-xs',
+            'max-w-[144px] truncate rounded-[var(--radius-pill)] border px-2.5 py-0.5 text-[11px] font-semibold backdrop-blur-xs',
             isLocked
-              ? 'border-[var(--border-subtle)] bg-[var(--surface-card)]/70 text-[var(--text-muted)]'
-              : 'border-[var(--border-subtle)] bg-[var(--surface-card)]/95 text-[var(--text-primary)] shadow-xs',
+              ? 'border-[var(--border-subtle)] bg-[var(--surface-card)]/75 text-[var(--text-muted)]'
+              : 'border-[var(--border-strong)] bg-[var(--surface-card)]/95 text-[var(--text-primary)] shadow-xs',
           )}
         >
           {isMilestone ? `Gate: ${level.title}` : level.title}

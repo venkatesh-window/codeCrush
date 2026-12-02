@@ -56,7 +56,7 @@ export function LeetCodeConnectionCard({
       await onConnect(parsed.data.username);
       setIsEditing(false);
       setStatusMsg(
-        'LeetCode username linked. Open problems from any level, solve on LeetCode, and CodeCrush will verify Accepted submissions automatically — no extension needed.',
+        'LeetCode username linked. Open problems from any level, solve on LeetCode, and CodeCrush will verify Accepted submissions automatically, with no extension needed.',
       );
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : 'Unable to link LeetCode username.');

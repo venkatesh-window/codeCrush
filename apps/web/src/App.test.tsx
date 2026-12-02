@@ -15,6 +15,7 @@ import {
 import { AppRoutes } from './App';
 import { useAuthStore } from './features/auth/store/authStore';
 import { useDemoGameStore } from './features/demo/store/demoGameStore';
+import { useSettingsStore } from './features/settings/store/settingsStore';
 import { apiRequest } from './lib/apiClient';
 
 function createMockProfile(overrides: Partial<UserProfile> = {}): UserProfile {
@@ -80,6 +81,8 @@ describe('CodeCrush Phase 1 & Phase 2 Frontend Integration', () => {
     window.localStorage.clear();
     useDemoGameStore.getState().resetDemoProgression();
     useAuthStore.getState().clearSession();
+    useSettingsStore.getState().resetSettings();
+    document.documentElement.removeAttribute('data-theme');
     vi.restoreAllMocks();
   });
 
@@ -328,5 +331,40 @@ describe('CodeCrush Phase 1 & Phase 2 Frontend Integration', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: /Complete Level \(Demo\)/i }));
     expect(within(dialog).getByText(/Level 6 Completed in Demo Mode/i)).toBeInTheDocument();
     expect(lv7.getAttribute('aria-label')).toContain('current');
+  });
+
+  it('switches cleanly between light and dark themes from navbar and toggles Progress menu', async () => {
+    const profile = createMockProfile();
+    const progression = createMockProgression(profile);
+    useAuthStore.getState().setSession({ accessToken: 'token-ui', user: profile });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: RequestInfo | URL) => {
+        const href = String(url);
+        if (href.endsWith('/api/v1/progression/me')) {
+          return new Response(JSON.stringify(progression), { status: 200 });
+        }
+        return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+      }),
+    );
+
+    renderAppAt('/map');
+
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    const switchToDark = await screen.findByRole('button', { name: /Switch to dark theme/i });
+    fireEvent.click(switchToDark);
+
+    expect(useSettingsStore.getState().themeMode).toBe('dark');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+
+    const switchToLight = screen.getByRole('button', { name: /Switch to light theme/i });
+    fireEvent.click(switchToLight);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+
+    const progressMenuBtn = screen.getByRole('button', { name: /Progress/i });
+    fireEvent.click(progressMenuBtn);
+    expect(await screen.findByRole('menuitem', { name: /Achievements/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Settings/i })).toBeInTheDocument();
   });
 });

@@ -1,17 +1,6 @@
 import * as React from 'react';
 import { Link } from 'react-router';
-import {
-  AlertCircle,
-  Crown,
-  Flame,
-  RotateCcw,
-  Sparkles,
-  Star,
-  Target,
-  Trophy,
-  X,
-  Zap,
-} from 'lucide-react';
+import { AlertCircle, Crown, Flame, RotateCcw, Sparkles, Star, Target, X, Zap } from 'lucide-react';
 import {
   Platform,
   PlatformConnectionStatus,
@@ -102,6 +91,7 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
   const clearLastUnlockedBanner = useDemoGameStore((state) => state.clearLastUnlockedBanner);
 
   const mapDirection = useSettingsStore((state) => state.mapDirection);
+  const setMapDirection = useSettingsStore((state) => state.setMapDirection);
   const reducedMotion = useSettingsStore((state) => state.reducedMotion);
   const showLockedHints = useSettingsStore((state) => state.showLockedHints);
 
@@ -364,170 +354,190 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
         summaries={worldSummaries}
         activeWorldId={activeWorldId}
         currentLevelNumber={currentLevelNumber}
-        isDemoMode={isDemoMode}
+        mapDirection={mapDirection}
+        onToggleMapDirection={() =>
+          setMapDirection(mapDirection === 'top-to-bottom' ? 'bottom-to-top' : 'top-to-bottom')
+        }
         onJumpToWorld={handleJumpToWorld}
         onJumpToCurrentLevel={handleJumpToCurrentLevel}
       />
 
-      <div className="mx-auto max-w-5xl space-y-6 px-4 pt-6 sm:px-6">
-        <div className="space-y-4 rounded-[var(--radius-xl)] border border-[var(--border-subtle)] bg-[var(--surface-card)] p-5 shadow-[var(--shadow-card)]">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3.5">
-              {user ? (
-                <AvatarEmblem
-                  avatarId={user.avatar}
-                  avatarUrl={(user as UserProfile).avatarUrl ?? null}
-                  alt={`${user.username} avatar`}
-                  size="md"
-                />
-              ) : null}
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-                    Coding Adventure Saga Map
-                  </h1>
-                  <Badge variant={isDemoMode ? 'accent' : 'info'}>
-                    {isDemoMode
-                      ? 'Demo Sandbox'
-                      : (authData.xpSummary?.currentTierName ??
-                        (user as UserProfile | null)?.xpTier?.currentTierName ??
-                        user?.rankTitle ??
-                        'Adventurer')}
-                  </Badge>
-                </div>
-                <p className="text-xs text-[var(--text-secondary)] sm:text-sm">
-                  {isDemoMode
-                    ? 'Local demo simulation across 100 levels. Click any unlocked node to inspect its 6 coding challenges.'
-                    : `Signed in as @${user?.username ?? 'adventurer'}. Progress across all 100 levels persists to your PostgreSQL account.`}
-                </p>
-              </div>
-            </div>
+      <div className="mx-auto max-w-6xl space-y-6 px-4 pt-5 sm:px-6">
+        <div className="map-grid-surface relative overflow-hidden rounded-[var(--radius-xl)] border border-[var(--border-strong)] bg-[var(--surface-card)] p-5 shadow-[var(--shadow-card)] sm:p-6">
+          <svg
+            viewBox="0 0 800 220"
+            preserveAspectRatio="xMidYMid slice"
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full text-[var(--action-primary)]/10 dark:text-[var(--action-primary)]/12"
+          >
+            <g fill="none" stroke="currentColor" strokeWidth="1.5">
+              <ellipse cx="690" cy="40" rx="190" ry="95" />
+              <ellipse cx="690" cy="40" rx="135" ry="65" />
+              <ellipse cx="690" cy="40" rx="80" ry="36" />
+              <path d="M -20 190 Q 190 120 420 185 T 840 160" />
+            </g>
+          </svg>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="min-w-44 space-y-1.5">
-                <ProgressBar
-                  value={user?.completedLevels ?? 0}
-                  max={100}
-                  label="Campaign Levels"
-                  showValueLabel
-                  size="sm"
-                />
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[var(--text-secondary)]">
-                  <span className="inline-flex items-center gap-1">
-                    <Star
-                      className="h-3.5 w-3.5 fill-amber-400 text-amber-500"
-                      aria-hidden="true"
-                    />
-                    <span className="tabular-nums">
-                      {totalStarsEarned}/{maxTotalStars} Stars
-                    </span>
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Zap className="h-3.5 w-3.5 text-[var(--action-primary)]" aria-hidden="true" />
-                    <span className="tabular-nums">{user?.totalXP ?? 0} XP</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Flame className="h-3.5 w-3.5 text-orange-500" aria-hidden="true" />
-                    <span className="tabular-nums">
-                      {authData.streakSummary?.currentStreak ?? user?.streakDays ?? 0}d
-                    </span>
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Trophy className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
-                    <span className="tabular-nums">Lv. {currentLevelNumber}</span>
-                  </span>
-                </div>
-              </div>
-
-              {isDemoMode ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={resetDemoProgression}
-                  title="Reset demo progression back to Level 6"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Reset Demo</span>
-                </Button>
-              ) : null}
-            </div>
-          </div>
-
-          {!isDemoMode && user ? (
-            <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-subtle)] pt-3.5 sm:grid-cols-2">
-              {(() => {
-                const tier =
-                  authData.xpSummary ??
-                  (user as UserProfile).xpTier ??
-                  computeXPTierProgress(user.totalXP);
-                return (
-                  <div className="flex flex-col justify-between gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3.5 py-2.5">
-                    <div className="flex items-center justify-between text-xs font-semibold">
-                      <span className="text-[var(--text-primary)]">
-                        Tier: {tier.currentTierName}
-                      </span>
-                      <span className="text-[var(--text-secondary)]">
-                        {tier.nextTierName
-                          ? `${tier.xpNeededForNextTier} XP to ${tier.nextTierName}`
-                          : 'Max Tier Reached'}
-                      </span>
-                    </div>
-                    <ProgressBar
-                      value={tier.tierProgressPercent}
-                      max={100}
-                      label="XP Tier Progress"
-                      size="sm"
-                      tone="primary"
-                    />
-                  </div>
-                );
-              })()}
-
-              {authData.dailyGoal ? (
-                <Link
-                  to="/activity"
-                  className="flex flex-col justify-between gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-3.5 py-2.5 transition-colors hover:bg-[var(--surface-muted)]"
-                >
-                  <div className="flex items-center justify-between text-xs font-semibold">
-                    <span className="inline-flex items-center gap-1.5 text-[var(--text-primary)]">
-                      <Target className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
-                      <span>
-                        Today&apos;s goal: {authData.dailyGoal.completedToday} /{' '}
-                        {authData.dailyGoal.target} problems completed
-                      </span>
-                    </span>
-                    <Badge variant={authData.dailyGoal.goalCompleted ? 'success' : 'neutral'}>
-                      {authData.dailyGoal.goalCompleted ? 'Complete' : 'In Progress'}
+          <div className="relative z-10 space-y-4">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex items-start gap-3.5">
+                {user ? (
+                  <AvatarEmblem
+                    avatarId={user.avatar}
+                    avatarUrl={(user as UserProfile).avatarUrl ?? null}
+                    alt={`${user.username} avatar`}
+                    size="md"
+                  />
+                ) : null}
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] sm:text-3xl">
+                      Coding Adventure Saga Map
+                    </h1>
+                    <Badge variant={isDemoMode ? 'accent' : 'info'}>
+                      {isDemoMode
+                        ? 'Demo Sandbox'
+                        : (authData.xpSummary?.currentTierName ??
+                          (user as UserProfile | null)?.xpTier?.currentTierName ??
+                          user?.rankTitle ??
+                          'Adventurer')}
                     </Badge>
                   </div>
-                  <ProgressBar
-                    value={Math.min(authData.dailyGoal.completedToday, authData.dailyGoal.target)}
-                    max={authData.dailyGoal.target}
-                    label="Daily coding goal progress"
-                    size="sm"
-                    tone="accent"
-                  />
-                </Link>
-              ) : null}
-            </div>
-          ) : null}
-
-          {!isDemoMode &&
-          ((user as UserProfile | null)?.gameCompletedAt || (user?.completedLevels ?? 0) >= 100) ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-amber-500/40 bg-[var(--status-warning-bg)] px-4 py-3 text-sm">
-              <div className="flex items-center gap-2.5 font-bold text-[var(--text-primary)]">
-                <Crown className="h-5 w-5 text-amber-500" aria-hidden="true" />
-                <span>
-                  Victory! All 100 CodeCrush levels mastered. Revisit any node below anytime.
-                </span>
+                  <p className="text-xs text-[var(--text-secondary)] sm:text-sm">
+                    {isDemoMode
+                      ? 'Interactive expedition sandbox across 5 coding worlds. Select any unlocked waypoint to inspect its 6 challenges.'
+                      : `Signed in as @${user?.username ?? 'adventurer'}. Select any unlocked waypoint below to solve and verify problems automatically.`}
+                  </p>
+                </div>
               </div>
-              <Link to="/achievements">
-                <Button size="sm" variant="secondary">
-                  View Achievements
-                </Button>
-              </Link>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="grid grid-cols-4 gap-2 rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-elevated)]/90 px-3.5 py-2.5 text-center backdrop-blur-xs sm:gap-4">
+                  <div>
+                    <p className="text-[11px] font-medium text-[var(--text-muted)]">Campaign</p>
+                    <p className="font-display text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                      {user?.completedLevels ?? 0}/100
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-medium text-[var(--text-muted)]">Stars</p>
+                    <p className="inline-flex items-center gap-1 font-display text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                      <Star
+                        className="h-3.5 w-3.5 fill-amber-400 text-amber-500"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {totalStarsEarned}/{maxTotalStars}
+                      </span>
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-medium text-[var(--text-muted)]">Score</p>
+                    <p className="inline-flex items-center gap-1 font-display text-sm font-bold tabular-nums text-[var(--action-primary-depth)] dark:text-[var(--action-primary)]">
+                      <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{user?.totalXP ?? 0} XP</span>
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-medium text-[var(--text-muted)]">Streak</p>
+                    <p className="inline-flex items-center gap-1 font-display text-sm font-bold tabular-nums text-[var(--text-primary)]">
+                      <Flame className="h-3.5 w-3.5 text-orange-500" aria-hidden="true" />
+                      <span>{authData.streakSummary?.currentStreak ?? user?.streakDays ?? 0}d</span>
+                    </p>
+                  </div>
+                </div>
+
+                {isDemoMode ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={resetDemoProgression}
+                    title="Reset demo progression back to Level 6"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Reset Demo</span>
+                  </Button>
+                ) : null}
+              </div>
             </div>
-          ) : null}
+
+            {!isDemoMode && user ? (
+              <div className="grid grid-cols-1 gap-3 border-t border-[var(--border-subtle)] pt-3.5 sm:grid-cols-2">
+                {(() => {
+                  const tier =
+                    authData.xpSummary ??
+                    (user as UserProfile).xpTier ??
+                    computeXPTierProgress(user.totalXP);
+                  return (
+                    <div className="flex flex-col justify-between gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-elevated)]/90 px-3.5 py-2.5">
+                      <div className="flex items-center justify-between text-xs font-semibold">
+                        <span className="text-[var(--text-primary)]">
+                          Tier: {tier.currentTierName}
+                        </span>
+                        <span className="text-[var(--text-secondary)] tabular-nums">
+                          {tier.nextTierName
+                            ? `${tier.xpNeededForNextTier} XP to ${tier.nextTierName}`
+                            : 'Max Tier Reached'}
+                        </span>
+                      </div>
+                      <ProgressBar
+                        value={tier.tierProgressPercent}
+                        max={100}
+                        label="XP Tier Progress"
+                        size="sm"
+                        tone="primary"
+                      />
+                    </div>
+                  );
+                })()}
+
+                {authData.dailyGoal ? (
+                  <Link
+                    to="/activity"
+                    className="flex flex-col justify-between gap-1.5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-elevated)]/90 px-3.5 py-2.5 transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--surface-muted)]"
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold">
+                      <span className="inline-flex items-center gap-1.5 text-[var(--text-primary)]">
+                        <Target className="h-3.5 w-3.5 text-emerald-500" aria-hidden="true" />
+                        <span>
+                          Today&apos;s goal: {authData.dailyGoal.completedToday} /{' '}
+                          {authData.dailyGoal.target} problems completed
+                        </span>
+                      </span>
+                      <Badge variant={authData.dailyGoal.goalCompleted ? 'success' : 'neutral'}>
+                        {authData.dailyGoal.goalCompleted ? 'Complete' : 'In Progress'}
+                      </Badge>
+                    </div>
+                    <ProgressBar
+                      value={Math.min(authData.dailyGoal.completedToday, authData.dailyGoal.target)}
+                      max={authData.dailyGoal.target}
+                      label="Daily coding goal progress"
+                      size="sm"
+                      tone="accent"
+                    />
+                  </Link>
+                ) : null}
+              </div>
+            ) : null}
+
+            {!isDemoMode &&
+            ((user as UserProfile | null)?.gameCompletedAt ||
+              (user?.completedLevels ?? 0) >= 100) ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-lg)] border border-amber-500/40 bg-[var(--status-warning-bg)] px-4 py-3 text-sm">
+                <div className="flex items-center gap-2.5 font-bold text-[var(--text-primary)]">
+                  <Crown className="h-5 w-5 text-amber-500" aria-hidden="true" />
+                  <span>
+                    Victory! All 100 CodeCrush levels mastered. Revisit any node below anytime.
+                  </span>
+                </div>
+                <Link to="/achievements">
+                  <Button size="sm" variant="secondary">
+                    View Achievements
+                  </Button>
+                </Link>
+              </div>
+            ) : null}
+          </div>
         </div>
 
         {autoSyncNotice && !isDemoMode ? (
@@ -645,18 +655,6 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
             })}
           </div>
         )}
-      </div>
-
-      <div className="fixed bottom-20 right-4 z-30 md:bottom-6 md:right-6">
-        <Button
-          size="md"
-          variant="accent"
-          onClick={handleJumpToCurrentLevel}
-          className="shadow-[var(--shadow-float)]"
-        >
-          <Target className="h-4 w-4" aria-hidden="true" />
-          <span>Lv. {currentLevelNumber}</span>
-        </Button>
       </div>
 
       <LevelDetailsModal

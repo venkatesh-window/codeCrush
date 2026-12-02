@@ -1,5 +1,15 @@
 import * as React from 'react';
-import { Lock, Mountain, Sparkles, Star, Trees, Castle, Crown, Compass } from 'lucide-react';
+import {
+  Castle,
+  Compass,
+  Crown,
+  Lock,
+  Mountain,
+  Navigation,
+  Sparkles,
+  Star,
+  Trees,
+} from 'lucide-react';
 import {
   WorldTheme,
   type Level,
@@ -62,12 +72,14 @@ export function WorldSection({
     [levels, worldIndex, direction],
   );
 
+  const sectorCoords = ['Sector N-14', 'Sector N-28', 'Sector E-42', 'Sector E-65', 'Summit S-88'];
+
   return (
     <section
       id={world.id}
       ref={sectionRef}
       aria-labelledby={`${world.id}-heading`}
-      className="relative overflow-hidden rounded-[var(--radius-xl)] border border-[var(--border-subtle)] shadow-[var(--shadow-card)]"
+      className="relative overflow-hidden rounded-[var(--radius-xl)] border border-[var(--border-strong)] shadow-[var(--shadow-card)]"
       style={{
         background: `linear-gradient(180deg, ${visual.skyVar} 0%, ${visual.groundVar} 100%)`,
       }}
@@ -86,6 +98,10 @@ export function WorldSection({
             <Badge className="border-white/30 bg-white/15 text-white">
               World {worldIndex + 1} | Levels {world.startLevel} to {world.endLevel}
             </Badge>
+            <span className="hidden items-center gap-1 rounded-[var(--radius-pill)] border border-white/20 bg-black/15 px-2.5 py-0.5 font-mono-code text-[11px] font-medium text-white/90 sm:inline-flex">
+              <Navigation className="h-3 w-3" aria-hidden="true" />
+              <span>{sectorCoords[worldIndex] ?? `Sector ${worldIndex + 1}`}</span>
+            </span>
             {!summary.isUnlocked ? (
               <Badge className="border-white/30 bg-black/25 text-white">
                 <Lock className="h-3 w-3" aria-hidden="true" />
@@ -107,7 +123,7 @@ export function WorldSection({
           <p className="max-w-2xl text-sm text-white/90">{world.description}</p>
         </div>
 
-        <div className="flex shrink-0 flex-col gap-2 rounded-[var(--radius-lg)] border border-white/25 bg-black/20 p-3.5 backdrop-blur-xs sm:w-56">
+        <div className="flex shrink-0 flex-col gap-2 rounded-[var(--radius-lg)] border border-white/25 bg-black/25 p-3.5 backdrop-blur-xs sm:w-56">
           <div className="flex items-center justify-between text-xs font-bold">
             <span>Stage Progress</span>
             <span className="tabular-nums">
@@ -133,8 +149,20 @@ export function WorldSection({
         </div>
       </div>
 
-      <div className="relative w-full" style={{ height: `${geometry.totalHeightPx}px` }}>
+      <div
+        className="map-grid-surface relative w-full"
+        style={{ height: `${geometry.totalHeightPx}px` }}
+      >
         <BiomeScenery theme={world.theme} />
+
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-4 left-3 z-10 hidden flex-col justify-between font-mono-code text-[10px] font-semibold text-[var(--text-muted)]/60 md:flex"
+        >
+          <span>ELV {100 + worldIndex * 250}m</span>
+          <span>LAT {24 + worldIndex * 7}.4N</span>
+          <span>ELV {320 + worldIndex * 250}m</span>
+        </div>
 
         <svg
           viewBox={`0 0 1000 ${geometry.totalHeightPx}`}
@@ -146,40 +174,50 @@ export function WorldSection({
             <g key={segment.id}>
               <path
                 d={segment.d}
+                transform="translate(0, 4)"
                 fill="none"
-                stroke={visual.pathEdgeVar}
-                strokeWidth="36"
+                stroke="rgba(15, 23, 42, 0.14)"
+                strokeWidth="34"
                 strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
-                opacity={segment.isUnlocked ? 0.95 : 0.45}
+                opacity={segment.isUnlocked ? 0.9 : 0.4}
+              />
+              <path
+                d={segment.d}
+                fill="none"
+                stroke={visual.pathEdgeVar}
+                strokeWidth="32"
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+                opacity={segment.isUnlocked ? 0.95 : 0.55}
               />
               <path
                 d={segment.d}
                 fill="none"
                 stroke={visual.pathVar}
-                strokeWidth="26"
+                strokeWidth="22"
                 strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
-                opacity={segment.isUnlocked ? 1 : 0.65}
+                opacity={segment.isUnlocked ? 1 : 0.72}
               />
               {segment.isCompleted ? (
                 <path
                   d={segment.d}
                   fill="none"
                   stroke={visual.accentVar}
-                  strokeWidth="8"
+                  strokeWidth="6"
                   strokeLinecap="round"
                   vectorEffect="non-scaling-stroke"
-                  opacity="0.9"
+                  opacity="0.95"
                 />
               ) : (
                 <path
                   d={segment.d}
                   fill="none"
                   stroke={visual.pathEdgeVar}
-                  strokeWidth="4"
+                  strokeWidth="3"
                   strokeLinecap="round"
-                  strokeDasharray="10 12"
+                  strokeDasharray="8 12"
                   vectorEffect="non-scaling-stroke"
                   opacity={segment.isUnlocked ? 0.85 : 0.45}
                 />

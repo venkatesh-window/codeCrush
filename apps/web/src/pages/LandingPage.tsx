@@ -130,43 +130,77 @@ export function LandingPage() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35 }}
-              className="relative overflow-hidden rounded-[var(--radius-xl)] border border-[var(--border-strong)] bg-[var(--biome-valley-sky)] p-5 shadow-[var(--shadow-float)]"
+              className="relative overflow-hidden rounded-[var(--radius-xl)] border border-[var(--border-strong)] bg-[var(--biome-valley-sky)] p-4 shadow-[var(--shadow-float)] sm:p-5"
             >
-              <div className="mb-3 flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-card)]/90 px-3.5 py-2.5 backdrop-blur-xs">
+              <div className="mb-3 flex items-center justify-between rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-card)]/95 px-3.5 py-2.5 backdrop-blur-xs">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-[var(--action-primary-depth)] dark:text-[var(--action-primary)]">
-                    Saga Map Preview
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--action-primary-depth)] dark:text-[var(--action-primary)]">
+                    Topographical Atlas Preview
                   </p>
                   <p className="font-display text-sm font-bold text-[var(--text-primary)]">
-                    Beginner Valley | Sample Progression
+                    Beginner Valley | Sector N-14
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5 text-xs font-bold tabular-nums">
-                  <Star className="h-4 w-4 fill-amber-400 text-amber-500" aria-hidden="true" />
-                  <span>14</span>
+                <div className="flex items-center gap-1.5 rounded-[var(--radius-pill)] border border-[var(--border-subtle)] bg-[var(--surface-elevated)] px-2.5 py-1 text-xs font-bold tabular-nums text-[var(--text-primary)]">
+                  <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" aria-hidden="true" />
+                  <span>14 / 60</span>
                 </div>
               </div>
 
-              <div className="relative h-[420px] w-full rounded-[var(--radius-lg)] bg-gradient-to-b from-emerald-100/70 to-emerald-200/80 dark:from-emerald-950/60 dark:to-emerald-900/50">
+              <div
+                className="map-grid-surface relative h-[420px] w-full overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-subtle)]"
+                style={{
+                  background:
+                    'linear-gradient(180deg, var(--biome-valley-sky) 0%, var(--biome-valley-ground) 100%)',
+                }}
+              >
                 <svg
                   viewBox="0 0 100 420"
                   preserveAspectRatio="none"
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 h-full w-full"
                 >
+                  <g
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="0.7"
+                    className="text-emerald-900/15 dark:text-emerald-300/15"
+                  >
+                    <ellipse cx="22" cy="95" rx="28" ry="38" />
+                    <ellipse cx="22" cy="95" rx="18" ry="24" />
+                    <ellipse cx="82" cy="285" rx="30" ry="44" />
+                    <ellipse cx="82" cy="285" rx="18" ry="26" />
+                  </g>
+                  <path
+                    d="M 26 42 C 26 67, 70 67, 70 92 C 70 121, 34 121, 34 150 C 34 179, 74 179, 74 208 C 74 238, 30 238, 30 268 C 30 297, 66 297, 66 326"
+                    transform="translate(0, 2)"
+                    fill="none"
+                    stroke="rgba(15, 23, 42, 0.16)"
+                    strokeWidth="12"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
                   <path
                     d="M 26 42 C 26 67, 70 67, 70 92 C 70 121, 34 121, 34 150 C 34 179, 74 179, 74 208 C 74 238, 30 238, 30 268 C 30 297, 66 297, 66 326"
                     fill="none"
-                    stroke="#10b981"
-                    strokeWidth="6"
+                    stroke="var(--biome-valley-path)"
+                    strokeWidth="9"
+                    strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <path
+                    d="M 26 42 C 26 67, 70 67, 70 92 C 70 121, 34 121, 34 150 C 34 179, 74 179, 74 208 C 74 238, 30 238, 30 268 C 30 297, 66 297, 66 326"
+                    fill="none"
+                    stroke="var(--biome-valley-accent)"
+                    strokeWidth="3.5"
                     strokeLinecap="round"
                     vectorEffect="non-scaling-stroke"
                   />
                   <path
                     d="M 66 326 C 66 354, 34 354, 34 382"
                     fill="none"
-                    stroke="#94a3b8"
-                    strokeWidth="4"
+                    stroke="var(--biome-valley-path-edge)"
+                    strokeWidth="3"
                     strokeDasharray="6 6"
                     strokeLinecap="round"
                     vectorEffect="non-scaling-stroke"
@@ -183,7 +217,7 @@ export function LandingPage() {
                       className={cn(
                         'flex h-11 w-11 items-center justify-center rounded-full border-2 border-b-4 font-display text-sm font-bold shadow-md',
                         node.state === 'completed'
-                          ? 'border-emerald-700 bg-emerald-500 text-white'
+                          ? 'border-emerald-800 bg-emerald-600 text-white'
                           : node.state === 'current'
                             ? 'border-amber-700 bg-amber-400 text-slate-950 ring-4 ring-amber-300/60'
                             : 'border-[var(--border-strong)] bg-[var(--surface-muted)] text-[var(--text-muted)]',
@@ -339,11 +373,11 @@ export function LandingPage() {
                 </span>
                 <div>
                   <h3 className="font-display text-base font-bold text-[var(--text-primary)]">
-                    Phase 2 Companion Extension Ready
+                    Automatic LeetCode &amp; Codeforces Sync
                   </h3>
                   <p className="text-sm text-[var(--text-secondary)]">
-                    Manifest V3 extension scaffolding and PostgreSQL + NestJS API foundations are
-                    wired cleanly for automated submission sync in Phase 2.
+                    Verify solved LeetCode and Codeforces problems straight from the level modal, or
+                    pair the Chrome extension for one-click tracking.
                   </p>
                 </div>
               </div>
