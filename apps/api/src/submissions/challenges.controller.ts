@@ -10,11 +10,9 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
-  ConfirmWebLeetCodeCompletionSchema,
   CreateChallengeLaunchSchema,
   type ChallengeLaunchSummary,
   type CodeforcesSubmissionSyncResponse,
-  type ConfirmWebLeetCodeCompletionInput,
   type CreateChallengeLaunchInput,
   type LeetCodeSubmissionSyncResponse,
   type ProblemCompletionSummary,
@@ -81,16 +79,5 @@ export class ChallengesController {
     @CurrentUser() user: AuthenticatedRequestUser,
   ): Promise<LeetCodeSubmissionSyncResponse> {
     return this.leetCodeSubmissionsService.syncUserSubmissions(user.id);
-  }
-
-  @Post('leetcode/confirm')
-  @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
-  confirmLeetCodeChallengeInWeb(
-    @CurrentUser() user: AuthenticatedRequestUser,
-    @Body(new ZodValidationPipe(ConfirmWebLeetCodeCompletionSchema))
-    body: ConfirmWebLeetCodeCompletionInput,
-  ): Promise<ProblemCompletionSummary> {
-    return this.leetCodeSubmissionsService.confirmLaunchInWeb(user.id, body);
   }
 }

@@ -149,7 +149,7 @@ export class LeetCodeClient {
     if (response.status === 429) {
       throw new LeetCodeClientError(
         'RATE_LIMITED',
-        'LeetCode public API rate limit reached. Retry shortly or use Confirm Solved.',
+        'LeetCode public API rate limit reached. Retry shortly.',
         429,
         true,
       );
@@ -158,7 +158,7 @@ export class LeetCodeClient {
     if (response.status === 403 || response.status === 499 || response.status >= 500) {
       throw new LeetCodeClientError(
         'UPSTREAM_UNAVAILABLE',
-        `LeetCode verification service is temporarily unavailable (HTTP ${response.status}). You can use Confirm Solved in the level dialog instead.`,
+        `LeetCode verification service is temporarily unavailable (HTTP ${response.status}). Please retry shortly.`,
         503,
         true,
       );
@@ -357,7 +357,7 @@ export class LeetCodeClient {
       if (isAbort) {
         throw new LeetCodeClientError(
           'TIMEOUT',
-          'LeetCode API request timed out. Please retry shortly or use Confirm Solved.',
+          'LeetCode API request timed out. Please retry shortly.',
           504,
           true,
         );

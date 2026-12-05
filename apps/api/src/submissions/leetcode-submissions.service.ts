@@ -1,31 +1,22 @@
 import {
   BadRequestException,
-  ConflictException,
-  ForbiddenException,
   HttpException,
   Inject,
   Injectable,
   Logger,
-  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import {
   ChallengeLaunchStatus as PrismaLaunchStatus,
   CompletionVerificationStatus as PrismaVerificationStatus,
+  LevelStatus as PrismaLevelStatus,
   Platform as PrismaPlatform,
   PlatformConnectionStatus as PrismaConnectionStatus,
   PlatformSyncStatus as PrismaSyncStatus,
   VerificationMethod as PrismaVerificationMethod,
   type Prisma,
 } from '@prisma/client';
-import {
-  CompletionVerificationStatus,
-  Platform,
-  VerificationMethod,
-  type ConfirmWebLeetCodeCompletionInput,
-  type LeetCodeSubmissionSyncResponse,
-  type ProblemCompletionSummary,
-} from '@codecrush/shared';
+import type { LeetCodeSubmissionSyncResponse } from '@codecrush/shared';
 import { GamificationEventHandler } from '../gamification/events/gamification-event.handler';
 import {
   LeetCodeClient,
@@ -33,7 +24,15 @@ import {
 } from '../platforms/adapters/leetcode/leetcode.client';
 import { PrismaService } from '../prisma/prisma.service';
 
-const CLOCK_SKEW_TOLERANCE_MS = 5000;
+interface LeetCodeSyncCandidate {
+  levelId: string;
+  levelNumber: number;
+  levelRevisionId: string;
+  slotId: string | null;
+  problemId: string;
+  externalProblemKey: string;
+  activeLaunchId: string | null;
+}
 
 function mapClientErrorToSyncStatus(err: LeetCodeClientError): PrismaSyncStatus {
   if (err.category === 'RATE_LIMITED') return PrismaSyncStatus.RATE_LIMITED;
@@ -104,41 +103,82 @@ export class LeetCodeSubmissionsService {
       data: { status: PrismaLaunchStatus.EXPIRED },
     });
 
-    const activeLaunches = await this.prisma.challengeLaunch.findMany({
-      where: {
-        userId: user.id,
-        platform: PrismaPlatform.LEETCODE,
-        status: PrismaLaunchStatus.ACTIVE,
-        expiresAt: { gt: now },
-      },
-      include: {
-        level: {
-          select: {
-            id: true,
-            isPublished: true,
-            publishedRevisionId: true,
+    const [activeLaunches, levelProgressRows, publishedLevels, existingCompletions] =
+      await Promise.all([
+        this.prisma.challengeLaunch.findMany({
+          where: {
+            userId: user.id,
+            platform: PrismaPlatform.LEETCODE,
+            status: PrismaLaunchStatus.ACTIVE,
+            expiresAt: { gt: now },
           },
-        },
-        levelRevision: {
           include: {
-            slots: {
+            level: {
               select: {
                 id: true,
-                problemId: true,
+                levelNumber: true,
+                isPublished: true,
+                publishedRevisionId: true,
+              },
+            },
+            levelRevision: {
+              include: {
+                slots: {
+                  select: {
+                    id: true,
+                    problemId: true,
+                  },
+                },
+              },
+            },
+            problem: {
+              select: {
+                id: true,
+                externalProblemKey: true,
+                isActive: true,
               },
             },
           },
-        },
-        problem: {
-          select: {
-            id: true,
-            externalProblemKey: true,
-            isActive: true,
+          orderBy: { launchedAt: 'asc' },
+        }),
+        this.prisma.userLevelProgress.findMany({
+          where: { userId: user.id },
+          select: { levelId: true, status: true },
+        }),
+        this.prisma.level.findMany({
+          where: {
+            isPublished: true,
+            publishedRevisionId: { not: null },
           },
-        },
-      },
-      orderBy: { launchedAt: 'asc' },
-    });
+          orderBy: { levelNumber: 'asc' },
+          include: {
+            publishedRevision: {
+              include: {
+                slots: {
+                  orderBy: { slotOrder: 'asc' },
+                  include: {
+                    problem: {
+                      select: {
+                        id: true,
+                        platform: true,
+                        externalProblemKey: true,
+                        isActive: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        }),
+        this.prisma.userProblemCompletion.findMany({
+          where: { userId: user.id },
+          select: {
+            problemId: true,
+            verificationStatus: true,
+          },
+        }),
+      ]);
 
     const publishedLaunches = activeLaunches.filter(
       (launch) =>
@@ -148,20 +188,97 @@ export class LeetCodeSubmissionsService {
         launch.levelRevision.slots.some((slot) => slot.problemId === launch.problemId),
     );
 
-    const existingCompletions = await this.prisma.userProblemCompletion.findMany({
-      where: { userId: user.id },
-      select: {
-        problemId: true,
-      },
-    });
-    const existingProblemIds = new Set(existingCompletions.map((row) => row.problemId));
+    // Problems already PLATFORM_VERIFIED or REJECTED stay finalized; USER_CONFIRMED can upgrade to PLATFORM_VERIFIED.
+    const blockedProblemIds = new Set(
+      existingCompletions
+        .filter(
+          (row) =>
+            row.verificationStatus === PrismaVerificationStatus.PLATFORM_VERIFIED ||
+            row.verificationStatus === PrismaVerificationStatus.REJECTED,
+        )
+        .map((row) => row.problemId),
+    );
+
+    const activeLaunchByProblemId = new Map<string, (typeof publishedLaunches)[number]>();
+    for (const launch of publishedLaunches) {
+      if (!activeLaunchByProblemId.has(launch.problemId)) {
+        activeLaunchByProblemId.set(launch.problemId, launch);
+      }
+    }
+
+    const progressStatusByLevelId = new Map(
+      levelProgressRows.map((row) => [row.levelId, row.status]),
+    );
+
+    const candidatesBySlug = new Map<string, LeetCodeSyncCandidate[]>();
+    const registeredProblemIds = new Set<string>();
+    const addCandidate = (candidate: LeetCodeSyncCandidate) => {
+      if (
+        blockedProblemIds.has(candidate.problemId) ||
+        registeredProblemIds.has(candidate.problemId)
+      ) {
+        return;
+      }
+      registeredProblemIds.add(candidate.problemId);
+      const slug = candidate.externalProblemKey.trim().toLowerCase();
+      if (!slug) return;
+      const bucket = candidatesBySlug.get(slug) ?? [];
+      bucket.push(candidate);
+      candidatesBySlug.set(slug, bucket);
+    };
+
+    const sortedLevels = [...publishedLevels].sort((a, b) => a.levelNumber - b.levelNumber);
+    for (const level of sortedLevels) {
+      if (!level.isPublished || !level.publishedRevisionId || !level.publishedRevision) {
+        continue;
+      }
+      if (level.publishedRevision.id !== level.publishedRevisionId) {
+        continue;
+      }
+      const lpStatus = progressStatusByLevelId.get(level.id);
+      const isAccessible =
+        level.levelNumber <= user.currentLevel ||
+        lpStatus === PrismaLevelStatus.UNLOCKED ||
+        lpStatus === PrismaLevelStatus.IN_PROGRESS ||
+        lpStatus === PrismaLevelStatus.COMPLETED ||
+        lpStatus === PrismaLevelStatus.CURRENT;
+      if (!isAccessible) {
+        continue;
+      }
+
+      const sortedSlots = [...level.publishedRevision.slots].sort(
+        (a, b) => a.slotOrder - b.slotOrder,
+      );
+      for (const slot of sortedSlots) {
+        if (slot.problem.platform !== PrismaPlatform.LEETCODE || !slot.problem.isActive) {
+          continue;
+        }
+        addCandidate({
+          levelId: level.id,
+          levelNumber: level.levelNumber,
+          levelRevisionId: level.publishedRevisionId,
+          slotId: slot.id,
+          problemId: slot.problemId,
+          externalProblemKey: slot.problem.externalProblemKey,
+          activeLaunchId: activeLaunchByProblemId.get(slot.problemId)?.id ?? null,
+        });
+      }
+    }
+
+    for (const launch of publishedLaunches) {
+      const slot = launch.levelRevision.slots.find((item) => item.problemId === launch.problemId);
+      addCandidate({
+        levelId: launch.levelId,
+        levelNumber: launch.level.levelNumber,
+        levelRevisionId: launch.levelRevisionId,
+        slotId: slot?.id ?? null,
+        problemId: launch.problemId,
+        externalProblemKey: launch.problem.externalProblemKey,
+        activeLaunchId: launch.id,
+      });
+    }
 
     const warnings: string[] = [];
-    if (publishedLaunches.length === 0) {
-      warnings.push(
-        'No active published LeetCode challenge launches found. Click Open Problem on a level problem first.',
-      );
-    }
 
     let upstreamResult;
     try {
@@ -192,60 +309,28 @@ export class LeetCodeSubmissionsService {
       (a, b) => a.timestampSeconds - b.timestampSeconds,
     );
 
-    const launchesBySlug = new Map<string, typeof publishedLaunches>();
-    for (const launch of publishedLaunches) {
-      const slug = launch.externalProblemKey.toLowerCase();
-      const bucket = launchesBySlug.get(slug) ?? [];
-      bucket.push(launch);
-      launchesBySlug.set(slug, bucket);
-    }
-
     const syncedAt = new Date();
     const shouldVerifyAccountNow =
       account.connectionStatus === PrismaConnectionStatus.LINKED_UNVERIFIED;
     let matchedCompletions = 0;
     let newlyVerifiedAccount = false;
-    const preLaunchOnlySlugs = new Set<string>();
+    const matchedProblemIds = new Set<string>();
+    const alreadyClaimedSlugs = new Set<string>();
 
     await this.prisma.$transaction(async (tx) => {
       for (const submission of chronological) {
-        const matchingLaunches = launchesBySlug.get(submission.titleSlug);
-        if (!matchingLaunches || matchingLaunches.length === 0) {
+        const slug = submission.titleSlug.trim().toLowerCase();
+        const matchingCandidates = candidatesBySlug.get(slug);
+        if (!matchingCandidates || matchingCandidates.length === 0) {
           continue;
         }
 
-        const submittedAtMs = submission.timestampSeconds * 1000;
-        const matchedLaunch = matchingLaunches.find(
-          (launch) =>
-            !existingProblemIds.has(launch.problemId) &&
-            submittedAtMs >= launch.launchedAt.getTime() - CLOCK_SKEW_TOLERANCE_MS &&
-            submittedAtMs <= launch.expiresAt.getTime(),
+        const matchedCandidate = matchingCandidates.find(
+          (candidate) =>
+            !blockedProblemIds.has(candidate.problemId) &&
+            !matchedProblemIds.has(candidate.problemId),
         );
-
-        if (!matchedLaunch) {
-          if (
-            matchingLaunches.some(
-              (launch) =>
-                !existingProblemIds.has(launch.problemId) &&
-                submittedAtMs < launch.launchedAt.getTime() - CLOCK_SKEW_TOLERANCE_MS,
-            )
-          ) {
-            preLaunchOnlySlugs.add(submission.titleSlug);
-          }
-          continue;
-        }
-
-        const existingForProblem = await tx.userProblemCompletion.findUnique({
-          where: {
-            userId_problemId: {
-              userId: user.id,
-              problemId: matchedLaunch.problemId,
-            },
-          },
-          select: { id: true },
-        });
-        if (existingForProblem) {
-          existingProblemIds.add(matchedLaunch.problemId);
+        if (!matchedCandidate) {
           continue;
         }
 
@@ -257,58 +342,130 @@ export class LeetCodeSubmissionsService {
               platformSubmissionId,
             },
           },
-          select: { id: true },
+          select: { id: true, userId: true },
         });
         if (duplicateExternal) {
+          if (duplicateExternal.userId !== user.id) {
+            alreadyClaimedSlugs.add(slug);
+          }
           continue;
         }
 
-        const slot = matchedLaunch.levelRevision.slots.find(
-          (item) => item.problemId === matchedLaunch.problemId,
-        );
-        const submittedAt = new Date(submittedAtMs);
-
-        const createdCompletion = await tx.userProblemCompletion.create({
-          data: {
-            userId: user.id,
-            problemId: matchedLaunch.problemId,
-            levelRevisionProblemId: slot?.id ?? null,
-            levelId: matchedLaunch.levelId,
-            levelRevisionId: matchedLaunch.levelRevisionId,
-            platform: PrismaPlatform.LEETCODE,
-            platformSubmissionId,
-            challengeLaunchId: matchedLaunch.id,
-            verificationMethod: PrismaVerificationMethod.LEETCODE_API,
-            verificationStatus: PrismaVerificationStatus.PLATFORM_VERIFIED,
-            metadataJson: {
-              source: 'leetcode_public_graphql',
-              username: account.platformUsername,
-              matchedUsername: upstreamResult.profile.username,
-              titleSlug: submission.titleSlug,
-              title: submission.title,
-              submissionId: platformSubmissionId,
-              submissionUrl: `https://leetcode.com/submissions/detail/${platformSubmissionId}/`,
-            } as Prisma.InputJsonValue,
-            verified: true,
-            submittedAt,
-            verifiedAt: syncedAt,
-            solvedAt: submittedAt,
+        const existingForProblem = await tx.userProblemCompletion.findUnique({
+          where: {
+            userId_problemId: {
+              userId: user.id,
+              problemId: matchedCandidate.problemId,
+            },
+          },
+          select: {
+            id: true,
+            verificationStatus: true,
+            challengeLaunchId: true,
+            levelRevisionProblemId: true,
+            levelId: true,
+            levelRevisionId: true,
+            metadataJson: true,
           },
         });
 
-        await tx.challengeLaunch.update({
-          where: { id: matchedLaunch.id },
+        if (
+          existingForProblem &&
+          existingForProblem.verificationStatus !== PrismaVerificationStatus.USER_CONFIRMED
+        ) {
+          blockedProblemIds.add(matchedCandidate.problemId);
+          continue;
+        }
+
+        const submittedAt = new Date(submission.timestampSeconds * 1000);
+        const verificationMetadata = {
+          source: 'leetcode_public_graphql',
+          username: account.platformUsername,
+          matchedUsername: upstreamResult.profile.username,
+          titleSlug: submission.titleSlug,
+          title: submission.title,
+          submissionId: platformSubmissionId,
+          submissionUrl: `https://leetcode.com/submissions/detail/${platformSubmissionId}/`,
+        };
+
+        let targetCompletionId: string;
+        if (
+          existingForProblem &&
+          existingForProblem.verificationStatus === PrismaVerificationStatus.USER_CONFIRMED
+        ) {
+          const priorMetadata =
+            existingForProblem.metadataJson &&
+            typeof existingForProblem.metadataJson === 'object' &&
+            !Array.isArray(existingForProblem.metadataJson)
+              ? (existingForProblem.metadataJson as Record<string, unknown>)
+              : {};
+
+          const upgradedCompletion = await tx.userProblemCompletion.update({
+            where: { id: existingForProblem.id },
+            data: {
+              levelRevisionProblemId:
+                existingForProblem.levelRevisionProblemId ?? matchedCandidate.slotId,
+              levelId: existingForProblem.levelId ?? matchedCandidate.levelId,
+              levelRevisionId:
+                existingForProblem.levelRevisionId ?? matchedCandidate.levelRevisionId,
+              platform: PrismaPlatform.LEETCODE,
+              platformSubmissionId,
+              challengeLaunchId:
+                existingForProblem.challengeLaunchId ?? matchedCandidate.activeLaunchId,
+              verificationMethod: PrismaVerificationMethod.LEETCODE_API,
+              verificationStatus: PrismaVerificationStatus.PLATFORM_VERIFIED,
+              metadataJson: {
+                ...priorMetadata,
+                ...verificationMetadata,
+                upgradedFromUserConfirmed: true,
+              } as Prisma.InputJsonValue,
+              verified: true,
+              submittedAt,
+              verifiedAt: syncedAt,
+            },
+          });
+          targetCompletionId = upgradedCompletion.id;
+        } else {
+          const createdCompletion = await tx.userProblemCompletion.create({
+            data: {
+              userId: user.id,
+              problemId: matchedCandidate.problemId,
+              levelRevisionProblemId: matchedCandidate.slotId,
+              levelId: matchedCandidate.levelId,
+              levelRevisionId: matchedCandidate.levelRevisionId,
+              platform: PrismaPlatform.LEETCODE,
+              platformSubmissionId,
+              challengeLaunchId: matchedCandidate.activeLaunchId,
+              verificationMethod: PrismaVerificationMethod.LEETCODE_API,
+              verificationStatus: PrismaVerificationStatus.PLATFORM_VERIFIED,
+              metadataJson: verificationMetadata as Prisma.InputJsonValue,
+              verified: true,
+              submittedAt,
+              verifiedAt: syncedAt,
+              solvedAt: submittedAt,
+            },
+          });
+          targetCompletionId = createdCompletion.id;
+        }
+
+        await tx.challengeLaunch.updateMany({
+          where: {
+            userId: user.id,
+            problemId: matchedCandidate.problemId,
+            platform: PrismaPlatform.LEETCODE,
+            status: PrismaLaunchStatus.ACTIVE,
+          },
           data: { status: PrismaLaunchStatus.COMPLETED },
         });
 
         await this.gamificationEvents.handleEligibleCompletionInTx(
           tx,
-          createdCompletion.id,
+          targetCompletionId,
           syncedAt,
         );
 
-        existingProblemIds.add(matchedLaunch.problemId);
-        preLaunchOnlySlugs.delete(submission.titleSlug);
+        matchedProblemIds.add(matchedCandidate.problemId);
+        blockedProblemIds.add(matchedCandidate.problemId);
         matchedCompletions += 1;
       }
 
@@ -338,11 +495,15 @@ export class LeetCodeSubmissionsService {
       });
     });
 
-    if (matchedCompletions === 0 && preLaunchOnlySlugs.size > 0) {
-      const slugList = [...preLaunchOnlySlugs].slice(0, 3).join(', ');
-      warnings.push(
-        `Found earlier LeetCode submission(s) for ${slugList} submitted before your CodeCrush launch. Submit again after launching, or click Confirm Solved below to self-report.`,
-      );
+    if (matchedCompletions === 0) {
+      if (alreadyClaimedSlugs.size > 0) {
+        const slugList = [...alreadyClaimedSlugs].slice(0, 3).join(', ');
+        warnings.push(
+          `LeetCode submission(s) for ${slugList} are already linked to another CodeCrush completion and were skipped.`,
+        );
+      } else if (registeredProblemIds.size === 0) {
+        warnings.push('All unlocked published LeetCode problems are already Platform Verified.');
+      }
     }
 
     return {
@@ -352,194 +513,6 @@ export class LeetCodeSubmissionsService {
       matchedCompletions,
       newlyVerifiedAccount,
       warnings,
-    };
-  }
-
-  async confirmLaunchInWeb(
-    userId: string,
-    input: ConfirmWebLeetCodeCompletionInput,
-  ): Promise<ProblemCompletionSummary> {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user || user.isDemo || !user.email) {
-      throw new UnauthorizedException('Authenticated user account not found.');
-    }
-
-    const launch = await this.prisma.challengeLaunch.findUnique({
-      where: { id: input.launchId },
-      include: {
-        problem: true,
-        level: {
-          select: {
-            id: true,
-            levelNumber: true,
-            isPublished: true,
-            publishedRevisionId: true,
-          },
-        },
-        levelRevision: {
-          include: {
-            slots: {
-              select: {
-                id: true,
-                problemId: true,
-              },
-            },
-          },
-        },
-      },
-    });
-
-    if (!launch) {
-      throw new NotFoundException('Challenge launch was not found.');
-    }
-
-    if (launch.userId !== user.id) {
-      throw new ForbiddenException(
-        'You cannot confirm a challenge launch belonging to another account.',
-      );
-    }
-
-    if (launch.platform !== PrismaPlatform.LEETCODE) {
-      throw new BadRequestException(
-        'Only LeetCode challenge launches can use manual solve confirmation.',
-      );
-    }
-
-    const now = new Date();
-    if (
-      launch.status === PrismaLaunchStatus.EXPIRED ||
-      launch.expiresAt.getTime() <= now.getTime()
-    ) {
-      if (launch.status === PrismaLaunchStatus.ACTIVE) {
-        await this.prisma.challengeLaunch.update({
-          where: { id: launch.id },
-          data: { status: PrismaLaunchStatus.EXPIRED },
-        });
-      }
-      throw new BadRequestException(
-        'This challenge launch has expired. Click Open Problem first to create a fresh launch.',
-      );
-    }
-
-    if (launch.status === PrismaLaunchStatus.CANCELLED) {
-      throw new BadRequestException('This challenge launch was cancelled.');
-    }
-
-    if (
-      !launch.level.isPublished ||
-      launch.level.publishedRevisionId !== launch.levelRevisionId ||
-      !launch.problem.isActive ||
-      !launch.levelRevision.slots.some((slot) => slot.problemId === launch.problemId)
-    ) {
-      throw new BadRequestException(
-        'This problem is no longer active in the currently published revision of this level.',
-      );
-    }
-
-    const leetcodeAccount = await this.prisma.platformAccount.findUnique({
-      where: {
-        userId_platform: {
-          userId: user.id,
-          platform: PrismaPlatform.LEETCODE,
-        },
-      },
-    });
-
-    const slot = launch.levelRevision.slots.find((item) => item.problemId === launch.problemId);
-
-    const completion = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.userProblemCompletion.findUnique({
-        where: {
-          userId_problemId: {
-            userId: user.id,
-            problemId: launch.problemId,
-          },
-        },
-        include: {
-          problem: { select: { title: true, externalProblemKey: true } },
-          level: { select: { levelNumber: true } },
-        },
-      });
-
-      if (existing) {
-        if (existing.verificationStatus === PrismaVerificationStatus.REJECTED) {
-          throw new ConflictException(
-            'This completion record was rejected by an administrator and cannot be re-confirmed.',
-          );
-        }
-
-        if (launch.status === PrismaLaunchStatus.ACTIVE) {
-          await tx.challengeLaunch.update({
-            where: { id: launch.id },
-            data: { status: PrismaLaunchStatus.COMPLETED },
-          });
-        }
-
-        return existing;
-      }
-
-      const created = await tx.userProblemCompletion.create({
-        data: {
-          userId: user.id,
-          problemId: launch.problemId,
-          levelRevisionProblemId: slot?.id ?? null,
-          levelId: launch.levelId,
-          levelRevisionId: launch.levelRevisionId,
-          platform: PrismaPlatform.LEETCODE,
-          platformSubmissionId: null,
-          challengeLaunchId: launch.id,
-          verificationMethod: PrismaVerificationMethod.LEETCODE_USER_CONFIRMATION,
-          verificationStatus: PrismaVerificationStatus.USER_CONFIRMED,
-          verified: false,
-          metadataJson: {
-            source: 'web_honor_system',
-            confirmedByUser: true,
-            leetcodeSlug: launch.externalProblemKey,
-            leetcodeUsername:
-              leetcodeAccount &&
-              leetcodeAccount.connectionStatus !== PrismaConnectionStatus.DISCONNECTED
-                ? leetcodeAccount.platformUsername
-                : null,
-          } as Prisma.InputJsonValue,
-          submittedAt: now,
-          verifiedAt: null,
-          solvedAt: now,
-        },
-        include: {
-          problem: { select: { title: true, externalProblemKey: true } },
-          level: { select: { levelNumber: true } },
-        },
-      });
-
-      await tx.challengeLaunch.update({
-        where: { id: launch.id },
-        data: { status: PrismaLaunchStatus.COMPLETED },
-      });
-
-      await this.gamificationEvents.handleEligibleCompletionInTx(tx, created.id, now);
-
-      return created;
-    });
-
-    return {
-      id: completion.id,
-      userId: completion.userId,
-      problemId: completion.problemId,
-      problemTitle: completion.problem.title,
-      externalProblemKey: completion.problem.externalProblemKey,
-      levelId: completion.levelId,
-      levelNumber: completion.level?.levelNumber ?? launch.level.levelNumber,
-      levelRevisionId: completion.levelRevisionId,
-      platform: (completion.platform as Platform | null) ?? Platform.LEETCODE,
-      platformSubmissionId: completion.platformSubmissionId,
-      challengeLaunchId: completion.challengeLaunchId,
-      verificationMethod:
-        (completion.verificationMethod as VerificationMethod | null) ??
-        VerificationMethod.LEETCODE_USER_CONFIRMATION,
-      verificationStatus: completion.verificationStatus as CompletionVerificationStatus,
-      submittedAt: completion.submittedAt?.toISOString() ?? null,
-      verifiedAt: completion.verifiedAt?.toISOString() ?? null,
-      solvedAt: completion.solvedAt.toISOString(),
     };
   }
 }

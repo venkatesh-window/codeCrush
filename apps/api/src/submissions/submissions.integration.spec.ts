@@ -1842,7 +1842,7 @@ describe('Phase 5 Challenge Launches, Codeforces Verification Engine & Admin Mod
     expect(prog.body.levels[0].completedProblemCount).toBe(0);
   });
 
-  it('verifies LeetCode submissions automatically via public GraphQL and supports zero-extension in-web confirmation fallback', async () => {
+  it('verifies unlocked LeetCode submissions directly via GraphQL, upgrades USER_CONFIRMED rows, and disables manual web confirm', async () => {
     const token = await loginAs('alice@codecrush.dev');
     const aliceUser = prismaStub.__state.users.find((u) => u.id === 'user-alice')!;
     const bob = {
@@ -1863,8 +1863,37 @@ describe('Phase 5 Challenge Launches, Codeforces Verification Engine & Admin Mod
       createdAt: new Date(),
       updatedAt: new Date(),
     };
-    prismaStub.__state.users.push(bob);
+    const carol = {
+      ...bob,
+      id: 'user-carol',
+      username: 'carol_lc',
+      displayName: 'Carol LC',
+      email: 'carol_lc@codecrush.dev',
+    };
+    prismaStub.__state.users.push(bob, carol);
     const bobToken = await loginAs('bob_lc@codecrush.dev');
+    const carolToken = await loginAs('carol_lc@codecrush.dev');
+
+    // Add a LeetCode problem only on locked Level 2 to ensure locked levels never auto-verify early.
+    const lcLockedProblem: StoredProblem = {
+      id: 'prob-lc-locked',
+      platform: Platform.LEETCODE,
+      title: 'Binary Search',
+      externalProblemKey: 'binary-search',
+      problemUrl: 'https://leetcode.com/problems/binary-search/',
+      difficulty: Difficulty.EASY,
+      platformRating: null,
+      isActive: true,
+      topics: [],
+    };
+    prismaStub.__state.problems.push(lcLockedProblem);
+    const rev2 = prismaStub.__state.revisions.find((r) => r.id === 'rev-2')!;
+    rev2.slots.push({
+      id: 'slot-5',
+      problemId: 'prob-lc-locked',
+      slotOrder: 2,
+      problem: lcLockedProblem,
+    });
 
     await request(app.getHttpServer())
       .post('/api/v1/platforms/accounts/leetcode')
@@ -1879,7 +1908,13 @@ describe('Phase 5 Challenge Launches, Codeforces Verification Engine & Admin Mod
       .expect(201);
 
     const launchedSec = Math.floor(new Date(launchRes.body.launchedAt).getTime() / 1000);
-    let mode: 'pre_launch' | 'matched' | 'not_found' | 'rate_limited' = 'pre_launch';
+    let mode:
+      | 'locked_only'
+      | 'matched_earlier'
+      | 'upgrade_user_confirmed'
+      | 'direct_unlaunched'
+      | 'not_found'
+      | 'rate_limited' = 'locked_only';
 
     vi.stubGlobal(
       'fetch',
@@ -1912,6 +1947,43 @@ describe('Phase 5 Challenge Launches, Codeforces Verification Engine & Admin Mod
             );
           }
 
+          const submissionList =
+            mode === 'locked_only'
+              ? [
+                  {
+                    id: '910000',
+                    title: 'Binary Search',
+                    titleSlug: 'binary-search',
+                    timestamp: String(launchedSec + 5),
+                  },
+                ]
+              : mode === 'matched_earlier'
+                ? [
+                    {
+                      id: '910002',
+                      title: 'Two Sum',
+                      titleSlug: 'two-sum',
+                      timestamp: String(launchedSec - 300),
+                    },
+                  ]
+                : mode === 'upgrade_user_confirmed'
+                  ? [
+                      {
+                        id: '910005',
+                        title: 'Two Sum',
+                        titleSlug: 'two-sum',
+                        timestamp: String(launchedSec + 45),
+                      },
+                    ]
+                  : [
+                      {
+                        id: '910006',
+                        title: 'Two Sum',
+                        titleSlug: 'two-sum',
+                        timestamp: String(launchedSec + 60),
+                      },
+                    ];
+
           return Promise.resolve(
             new Response(
               JSON.stringify({
@@ -1924,24 +1996,7 @@ describe('Phase 5 Challenge Launches, Codeforces Verification Engine & Admin Mod
                       ranking: 12000,
                     },
                   },
-                  recentAcSubmissionList:
-                    mode === 'pre_launch'
-                      ? [
-                          {
-                            id: '910001',
-                            title: 'Two Sum',
-                            titleSlug: 'two-sum',
-                            timestamp: String(launchedSec - 300),
-                          },
-                        ]
-                      : [
-                          {
-                            id: '910002',
-                            title: 'Two Sum',
-                            titleSlug: 'two-sum',
-                            timestamp: String(launchedSec + 15),
-                          },
-                        ],
+                  recentAcSubmissionList: submissionList,
                 },
               }),
               { status: 200 },
@@ -1953,17 +2008,17 @@ describe('Phase 5 Challenge Launches, Codeforces Verification Engine & Admin Mod
       }),
     );
 
-    // 1. Pre-launch submission produces helpful warning without completing
-    const preSync = await request(app.getHttpServer())
+    // 1. Locked level LeetCode AC is not verified prematurely
+    const lockedSync = await request(app.getHttpServer())
       .post('/api/v1/challenges/leetcode/sync')
       .set('Authorization', `Bearer ${token}`)
       .send({})
       .expect(200);
-    expect(preSync.body.matchedCompletions).toBe(0);
-    expect(preSync.body.warnings.join(' ')).toMatch(/before your CodeCrush launch/i);
+    expect(lockedSync.body.matchedCompletions).toBe(0);
+    expect(prismaStub.__state.completions).toHaveLength(0);
 
-    // 2. Post-launch AC submission records LEETCODE_API + PLATFORM_VERIFIED and upgrades account
-    mode = 'matched';
+    // 2. Unlocked Level 1 AC (even solved earlier than launch time) verifies to PLATFORM_VERIFIED
+    mode = 'matched_earlier';
     const postSync = await request(app.getHttpServer())
       .post('/api/v1/challenges/leetcode/sync')
       .set('Authorization', `Bearer ${token}`)
@@ -1992,11 +2047,6 @@ describe('Phase 5 Challenge Launches, Codeforces Verification Engine & Admin Mod
       .set('Authorization', `Bearer ${bobToken}`)
       .send({ username: 'alice_lc' })
       .expect(200);
-    await request(app.getHttpServer())
-      .post('/api/v1/challenges/launches')
-      .set('Authorization', `Bearer ${bobToken}`)
-      .send({ levelId: 'level-1', problemId: 'prob-lc-twosum' })
-      .expect(201);
 
     const replaySync = await request(app.getHttpServer())
       .post('/api/v1/challenges/leetcode/sync')
@@ -2004,6 +2054,7 @@ describe('Phase 5 Challenge Launches, Codeforces Verification Engine & Admin Mod
       .send({})
       .expect(200);
     expect(replaySync.body.matchedCompletions).toBe(0);
+    expect(replaySync.body.warnings.join(' ')).toMatch(/already linked/i);
 
     // 4. Rate limit & nonexistent handle errors surface cleanly
     mode = 'rate_limited';
@@ -2020,39 +2071,73 @@ describe('Phase 5 Challenge Launches, Codeforces Verification Engine & Admin Mod
       .send({})
       .expect(400);
 
-    // 5. Fallback: Bob confirms via direct in-web Confirm Solved without any Chrome extension
-    const bobLaunch = prismaStub.__state.launches.find(
-      (l) => l.userId === bob.id && l.problemId === 'prob-lc-twosum',
-    )!;
-    const cfLaunch = await request(app.getHttpServer())
-      .post('/api/v1/challenges/launches')
-      .set('Authorization', `Bearer ${bobToken}`)
-      .send({ levelId: 'level-1', problemId: 'prob-cf-4a' })
-      .expect(201);
-
-    // Rejects Codeforces launch on LeetCode manual endpoint and cross-user launch
+    // 5. Manual web confirm endpoint is removed (404), and existing USER_CONFIRMED rows upgrade to PLATFORM_VERIFIED cleanly
     await request(app.getHttpServer())
       .post('/api/v1/challenges/leetcode/confirm')
       .set('Authorization', `Bearer ${bobToken}`)
-      .send({ launchId: cfLaunch.body.id })
-      .expect(400);
-    await request(app.getHttpServer())
-      .post('/api/v1/challenges/leetcode/confirm')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ launchId: bobLaunch.id })
-      .expect(403);
+      .send({ launchId: launchRes.body.id })
+      .expect(404);
 
-    const webConfirm = await request(app.getHttpServer())
-      .post('/api/v1/challenges/leetcode/confirm')
+    prismaStub.__state.completions.push({
+      id: 'comp-legacy-uc-bob',
+      userId: bob.id,
+      problemId: 'prob-lc-twosum',
+      levelRevisionProblemId: 'slot-3',
+      levelId: 'level-1',
+      levelRevisionId: 'rev-1',
+      platform: Platform.LEETCODE,
+      platformSubmissionId: null,
+      challengeLaunchId: null,
+      verificationMethod: VerificationMethod.LEETCODE_USER_CONFIRMATION,
+      verificationStatus: CompletionVerificationStatus.USER_CONFIRMED,
+      metadataJson: { source: 'web_honor_system' },
+      verified: false,
+      submittedAt: new Date(Date.now() - 60_000),
+      verifiedAt: null,
+      createdAt: new Date(Date.now() - 60_000),
+      solvedAt: new Date(Date.now() - 60_000),
+      updatedAt: new Date(Date.now() - 60_000),
+    });
+
+    mode = 'upgrade_user_confirmed';
+    const upgradeSync = await request(app.getHttpServer())
+      .post('/api/v1/challenges/leetcode/sync')
       .set('Authorization', `Bearer ${bobToken}`)
-      .send({ launchId: bobLaunch.id })
+      .send({})
+      .expect(200);
+    expect(upgradeSync.body.matchedCompletions).toBe(1);
+    expect(upgradeSync.body.newlyVerifiedAccount).toBe(true);
+    const upgradedBob = prismaStub.__state.completions.find((c) => c.id === 'comp-legacy-uc-bob')!;
+    expect(upgradedBob.verificationMethod).toBe(VerificationMethod.LEETCODE_API);
+    expect(upgradedBob.verificationStatus).toBe(CompletionVerificationStatus.PLATFORM_VERIFIED);
+    expect(upgradedBob.platformSubmissionId).toBe('910005');
+    expect(upgradedBob.verified).toBe(true);
+
+    // 6. Unlocked problem without any prior ChallengeLaunch verifies directly on sync
+    await request(app.getHttpServer())
+      .post('/api/v1/platforms/accounts/leetcode')
+      .set('Authorization', `Bearer ${carolToken}`)
+      .send({ username: 'carol_lc' })
       .expect(200);
 
-    expect(webConfirm.body.verificationMethod).toBe(VerificationMethod.LEETCODE_USER_CONFIRMATION);
-    expect(webConfirm.body.verificationStatus).toBe(CompletionVerificationStatus.USER_CONFIRMED);
+    mode = 'direct_unlaunched';
+    const directSync = await request(app.getHttpServer())
+      .post('/api/v1/challenges/leetcode/sync')
+      .set('Authorization', `Bearer ${carolToken}`)
+      .send({})
+      .expect(200);
+    expect(directSync.body.matchedCompletions).toBe(1);
+    const carolCompletion = prismaStub.__state.completions.find(
+      (c) => c.userId === carol.id && c.problemId === 'prob-lc-twosum',
+    );
+    expect(carolCompletion?.verificationMethod).toBe(VerificationMethod.LEETCODE_API);
+    expect(carolCompletion?.verificationStatus).toBe(
+      CompletionVerificationStatus.PLATFORM_VERIFIED,
+    );
+    expect(carolCompletion?.platformSubmissionId).toBe('910006');
 
-    // 6. Repeat LeetCode sync with matched submission stays idempotent without P2002
-    mode = 'matched';
+    // 7. Repeat LeetCode sync with matched submission stays idempotent without P2002
+    mode = 'matched_earlier';
     const repeatSync = await request(app.getHttpServer())
       .post('/api/v1/challenges/leetcode/sync')
       .set('Authorization', `Bearer ${token}`)

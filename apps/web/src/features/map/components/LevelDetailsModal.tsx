@@ -30,12 +30,10 @@ import {
   type LeetCodeSubmissionSyncResponse,
   type Level,
   type Problem,
-  type ProblemCompletionSummary,
   type World,
 } from '@codecrush/shared';
 import { Badge, Button, Dialog, Input, ProgressBar, StarRating, cn } from '@codecrush/ui';
 import {
-  confirmWebLeetCodeChallenge,
   createChallengeLaunch,
   syncCodeforcesSubmissions,
   syncLeetCodeSubmissions,
@@ -57,7 +55,6 @@ interface LevelDetailsModalProps {
   onSyncLeetCode?: () => Promise<LeetCodeSubmissionSyncResponse>;
   isSyncingLeetCode?: boolean;
   hasLinkedLeetCode?: boolean;
-  onConfirmLeetCode?: (launchId: string) => Promise<ProblemCompletionSummary>;
   onQuickConnectLeetCode?: (username: string) => Promise<unknown>;
   onQuickConnectCodeforces?: (handle: string) => Promise<unknown>;
 }
@@ -106,7 +103,6 @@ export function LevelDetailsModal({
   onSyncLeetCode,
   isSyncingLeetCode = false,
   hasLinkedLeetCode = true,
-  onConfirmLeetCode,
   onQuickConnectLeetCode,
   onQuickConnectCodeforces,
 }: LevelDetailsModalProps) {
@@ -121,7 +117,6 @@ export function LevelDetailsModal({
   const [launchError, setLaunchError] = React.useState<string | null>(null);
   const [localSyncBusy, setLocalSyncBusy] = React.useState(false);
   const [localLcSyncBusy, setLocalLcSyncBusy] = React.useState(false);
-  const [confirmingLaunchId, setConfirmingLaunchId] = React.useState<string | null>(null);
   const [quickLcInput, setQuickLcInput] = React.useState('');
   const [quickCfInput, setQuickCfInput] = React.useState('');
   const [quickConnectBusy, setQuickConnectBusy] = React.useState<Platform | null>(null);
@@ -134,7 +129,6 @@ export function LevelDetailsModal({
     setLaunchingProblemId(null);
     setLaunchFeedback(null);
     setLaunchError(null);
-    setConfirmingLaunchId(null);
     setSyncMessage(null);
     setSyncError(null);
   }, [level?.levelNumber, open]);
@@ -252,37 +246,15 @@ export function LevelDetailsModal({
         setSyncMessage(
           `Checked ${result.processedSubmissions} recent LeetCode Accepted submission${
             result.processedSubmissions === 1 ? '' : 's'
-          } for @${result.handle}. No new post-launch match yet.`,
+          } for @${result.handle}. No new matching problem found yet.`,
         );
       }
     } catch (err) {
       setSyncError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to check LeetCode submissions right now. You can use Confirm Solved below.',
+        err instanceof Error ? err.message : 'Unable to check LeetCode submissions right now.',
       );
     } finally {
       setLocalLcSyncBusy(false);
-    }
-  }
-
-  async function handleConfirmLeetCode(problem: Problem, launchId: string) {
-    setSyncError(null);
-    setSyncMessage(null);
-    setConfirmingLaunchId(launchId);
-    try {
-      if (onConfirmLeetCode) {
-        await onConfirmLeetCode(launchId);
-      } else {
-        await confirmWebLeetCodeChallenge(launchId);
-      }
-      setSyncMessage(`Recorded "${problem.title}" as User Confirmed (Honor System).`);
-    } catch (err) {
-      setSyncError(
-        err instanceof Error ? err.message : 'Unable to record challenge completion right now.',
-      );
-    } finally {
-      setConfirmingLaunchId(null);
     }
   }
 
@@ -445,8 +417,8 @@ export function LevelDetailsModal({
                     </p>
                     <p className="text-xs text-[var(--text-secondary)]">
                       {hasLinkedLeetCode
-                        ? 'Open a problem first, get Accepted on LeetCode, then return here or click Verify LeetCode (or use Confirm Solved on an active slot).'
-                        : 'Link your public LeetCode username for automatic verification, or click Confirm Solved on any launched problem below.'}
+                        ? 'Get Accepted on LeetCode using your linked profile, then return here or click Verify LeetCode.'
+                        : 'Link your public LeetCode username below to verify your Accepted submissions automatically from LeetCode.'}
                     </p>
                   </div>
                   {hasLinkedLeetCode || onSyncLeetCode ? (
@@ -670,7 +642,7 @@ export function LevelDetailsModal({
                     ) : challengeState === ProblemChallengeState.USER_CONFIRMED ? (
                       <Badge variant="info">
                         <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                        <span>User Confirmed</span>
+                        <span>Pending LeetCode Verify</span>
                       </Badge>
                     ) : challengeState === ProblemChallengeState.CHALLENGE_ACTIVE ? (
                       <Badge variant="warning">
@@ -697,27 +669,6 @@ export function LevelDetailsModal({
                       ) : null
                     ) : !slotLocked ? (
                       <div className="flex flex-wrap items-center justify-end gap-1.5">
-                        {isLeetCode &&
-                        !slotCompleted &&
-                        challengeState === ProblemChallengeState.CHALLENGE_ACTIVE &&
-                        problem.activeLaunchId ? (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={confirmingLaunchId === problem.activeLaunchId}
-                            onClick={() =>
-                              problem.activeLaunchId &&
-                              void handleConfirmLeetCode(problem, problem.activeLaunchId)
-                            }
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>
-                              {confirmingLaunchId === problem.activeLaunchId
-                                ? 'Saving...'
-                                : 'Confirm Solved'}
-                            </span>
-                          </Button>
-                        ) : null}
                         <Button
                           size="sm"
                           variant="outline"
@@ -763,7 +714,7 @@ export function LevelDetailsModal({
           <p className="leading-relaxed">
             {isDemoMode
               ? 'Isolated Demo Sandbox: Simulating problem or level completion updates your local browser demo state only and never modifies real account progress.'
-              : 'Automatic Submission Tracking: Codeforces and LeetCode submissions verify automatically from your public handles when you return from solving (no Chrome extension required), with direct Honor System Confirm Solved available on active LeetCode slots.'}
+              : 'Automatic Submission Tracking: Codeforces and LeetCode submissions verify automatically from your public handles when you solve on either platform and return here.'}
           </p>
         </div>
 

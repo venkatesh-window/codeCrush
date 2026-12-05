@@ -456,13 +456,6 @@ export function syncLeetCodeSubmissions(): Promise<LeetCodeSubmissionSyncRespons
   });
 }
 
-export function confirmWebLeetCodeChallenge(launchId: string): Promise<ProblemCompletionSummary> {
-  return apiRequest<ProblemCompletionSummary>('/api/v1/challenges/leetcode/confirm', {
-    method: 'POST',
-    body: JSON.stringify({ launchId }),
-  });
-}
-
 export function createExtensionPairingCode(): Promise<ExtensionPairingCodeResponse> {
   return apiRequest<ExtensionPairingCodeResponse>('/api/v1/extensions/pairing-codes', {
     method: 'POST',

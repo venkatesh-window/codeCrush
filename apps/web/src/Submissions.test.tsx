@@ -276,9 +276,10 @@ describe('Phase 5 Submission Tracking Web & Chrome Extension UI', () => {
 
     expect(screen.getByText(/2 \/ 6 Problems Completed/i)).toBeInTheDocument();
     expect(screen.getByText('Platform Verified')).toBeInTheDocument();
-    expect(screen.getByText('User Confirmed')).toBeInTheDocument();
+    expect(screen.getByText('Pending LeetCode Verify')).toBeInTheDocument();
     expect(screen.getByText('Challenge Active')).toBeInTheDocument();
     expect(screen.getByText('Not Started')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Confirm Solved/i })).not.toBeInTheDocument();
 
     const openButtons = screen.getAllByRole('button', { name: /Open Problem/i });
     fireEvent.click(openButtons[3]!);
@@ -565,7 +566,7 @@ describe('Phase 5 Submission Tracking Web & Chrome Extension UI', () => {
     expect(await screen.findByText(/Confirmed \(User Reported\)/i)).toBeInTheDocument();
   });
 
-  it('verifies LeetCode submissions directly in LevelDetailsModal and allows inline link + Confirm Solved without extension', async () => {
+  it('verifies LeetCode submissions directly in LevelDetailsModal without Confirm Solved option', async () => {
     const level: Level = {
       id: 'level-1',
       levelNumber: 1,
@@ -604,24 +605,6 @@ describe('Phase 5 Submission Tracking Web & Chrome Extension UI', () => {
       newlyVerifiedAccount: true,
       warnings: [],
     }));
-    const onConfirmLeetCode = vi.fn(async (launchId: string) => ({
-      id: 'comp-web-1',
-      userId: 'user-1',
-      problemId: 'p-lc-1',
-      problemTitle: 'Two Sum',
-      externalProblemKey: 'two-sum',
-      levelId: 'level-1',
-      levelNumber: 1,
-      levelRevisionId: 'rev-1',
-      platform: Platform.LEETCODE,
-      platformSubmissionId: null,
-      challengeLaunchId: launchId,
-      verificationMethod: VerificationMethod.LEETCODE_USER_CONFIRMATION,
-      verificationStatus: CompletionVerificationStatus.USER_CONFIRMED,
-      submittedAt: new Date().toISOString(),
-      verifiedAt: null,
-      solvedAt: new Date().toISOString(),
-    }));
 
     const { rerender } = render(
       <LevelDetailsModal
@@ -636,9 +619,10 @@ describe('Phase 5 Submission Tracking Web & Chrome Extension UI', () => {
         hasLinkedLeetCode={false}
         onQuickConnectLeetCode={onQuickConnectLeetCode}
         onSyncLeetCode={onSyncLeetCode}
-        onConfirmLeetCode={onConfirmLeetCode}
       />,
     );
+
+    expect(screen.queryByRole('button', { name: /Confirm Solved/i })).not.toBeInTheDocument();
 
     const lcInput = screen.getByLabelText(/Quick link LeetCode username/i);
     fireEvent.change(lcInput, { target: { value: 'ada_codes' } });
@@ -661,21 +645,13 @@ describe('Phase 5 Submission Tracking Web & Chrome Extension UI', () => {
         hasLinkedLeetCode
         onQuickConnectLeetCode={onQuickConnectLeetCode}
         onSyncLeetCode={onSyncLeetCode}
-        onConfirmLeetCode={onConfirmLeetCode}
       />,
     );
 
+    expect(screen.queryByRole('button', { name: /Confirm Solved/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Verify LeetCode/i }));
     expect(
       await screen.findByText(/Verified 1 LeetCode submission for @ada_codes/i),
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Confirm Solved/i }));
-    await waitFor(() => {
-      expect(onConfirmLeetCode).toHaveBeenCalledWith('launch-lc-web');
-    });
-    expect(
-      await screen.findByText(/Recorded "Two Sum" as User Confirmed \(Honor System\)\./i),
     ).toBeInTheDocument();
   });
 
@@ -937,5 +913,126 @@ describe('Phase 5 Submission Tracking Web & Chrome Extension UI', () => {
       await screen.findByText(/Synced 1 new verified submission automatically!/i),
     ).toBeInTheDocument();
     expect(await screen.findByText('Platform Verified')).toBeInTheDocument();
+  });
+
+  it('auto-syncs legacy USER_CONFIRMED LeetCode slots on /map load without manual Confirm Solved', async () => {
+    const profile = createProfile(UserRole.USER);
+    useAuthStore.getState().setSession({ accessToken: 'tok-lc-upgrade', user: profile });
+
+    let upgraded = false;
+    let syncCallCount = 0;
+
+    const accounts = emptyPlatformAccounts();
+    accounts.leetcode = {
+      ...accounts.leetcode,
+      id: 'pa-lc-upgrade',
+      platformUsername: 'VENKATESH-LC01',
+      normalizedUsername: 'venkatesh-lc01',
+      connectionStatus: PlatformConnectionStatus.VERIFIED,
+      profileUrl: 'https://leetcode.com/u/VENKATESH-LC01/',
+    };
+
+    const buildProgression = () => ({
+      user: {
+        ...profile,
+        totalXP: 20,
+        problemsSolved: 1,
+      },
+      worlds: CANONICAL_WORLDS,
+      levels: [
+        {
+          id: 'level-1',
+          levelNumber: 1,
+          worldId: 'world-1',
+          title: 'Pebble Crossing',
+          difficulty: Difficulty.EASY,
+          status: LevelStatus.CURRENT,
+          stars: 0,
+          isPublished: true,
+          completedProblemCount: 1,
+          problems: [
+            {
+              id: 'prob-rem-dup',
+              title: 'Remove Duplicates from Sorted Array',
+              platform: Platform.LEETCODE,
+              externalProblemId: 'remove-duplicates-from-sorted-array',
+              externalProblemKey: 'remove-duplicates-from-sorted-array',
+              difficulty: Difficulty.EASY,
+              externalUrl: 'https://leetcode.com/problems/remove-duplicates-from-sorted-array/',
+              problemUrl: 'https://leetcode.com/problems/remove-duplicates-from-sorted-array/',
+              order: 1,
+              slotState: ProblemSlotState.COMPLETED,
+              isCompleted: true,
+              challengeState: upgraded
+                ? ProblemChallengeState.PLATFORM_VERIFIED
+                : ProblemChallengeState.USER_CONFIRMED,
+              verificationMethod: upgraded
+                ? VerificationMethod.LEETCODE_API
+                : VerificationMethod.LEETCODE_USER_CONFIRMATION,
+              verificationStatus: upgraded
+                ? CompletionVerificationStatus.PLATFORM_VERIFIED
+                : CompletionVerificationStatus.USER_CONFIRMED,
+              activeLaunchId: null,
+            },
+          ],
+        },
+      ],
+      worldSummaries: CANONICAL_WORLDS.map((w, idx) => ({
+        worldId: w.id,
+        completedCount: 0,
+        totalCount: 20,
+        earnedStars: 0,
+        maxStars: 60,
+        isUnlocked: idx === 0,
+        isCompleted: false,
+      })),
+      totalStarsEarned: 0,
+      maxTotalStars: 300,
+    });
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const href = String(url);
+        const method = init?.method ?? 'GET';
+        if (href.endsWith('/api/v1/progression/me')) {
+          return new Response(JSON.stringify(buildProgression()), { status: 200 });
+        }
+        if (href.endsWith('/api/v1/platforms/accounts')) {
+          return new Response(JSON.stringify(accounts), { status: 200 });
+        }
+        if (href.endsWith('/api/v1/challenges/leetcode/sync') && method === 'POST') {
+          syncCallCount += 1;
+          upgraded = true;
+          return new Response(
+            JSON.stringify({
+              syncedAt: new Date().toISOString(),
+              handle: 'VENKATESH-LC01',
+              processedSubmissions: 2,
+              matchedCompletions: 1,
+              newlyVerifiedAccount: false,
+              warnings: [],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ status: 'ok' }), { status: 200 });
+      }),
+    );
+
+    renderAt('/map');
+
+    await waitFor(() => {
+      expect(syncCallCount).toBe(1);
+    });
+    expect(
+      await screen.findByText(/Synced 1 new verified submission automatically!/i),
+    ).toBeInTheDocument();
+
+    const levelBtn = await screen.findByRole('button', { name: /Level 1, Pebble Crossing/i });
+    fireEvent.click(levelBtn);
+
+    expect(await screen.findByText('Platform Verified')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Confirm Solved/i })).not.toBeInTheDocument();
   });
 });

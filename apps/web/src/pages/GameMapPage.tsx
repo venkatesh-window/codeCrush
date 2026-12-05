@@ -13,6 +13,8 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  CompletionVerificationStatus,
+  LevelStatus,
   Platform,
   PlatformConnectionStatus,
   ProblemChallengeState,
@@ -41,7 +43,6 @@ import {
 } from '@/features/platforms/hooks/usePlatformAccounts';
 import { useSettingsStore } from '@/features/settings/store/settingsStore';
 import {
-  useConfirmWebLeetCodeMutation,
   useCreateChallengeLaunchMutation,
   useSyncCodeforcesSubmissionsMutation,
   useSyncLeetCodeSubmissionsMutation,
@@ -62,7 +63,6 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
   const createLaunchMutation = useCreateChallengeLaunchMutation();
   const syncCodeforcesMutation = useSyncCodeforcesSubmissionsMutation();
   const syncLeetCodeMutation = useSyncLeetCodeSubmissionsMutation();
-  const confirmWebLeetCodeMutation = useConfirmWebLeetCodeMutation();
   const connectLeetCodeMutation = useConnectLeetCodeMutation();
   const connectCodeforcesMutation = useConnectCodeforcesMutation();
   const dismissNotificationMutation = useDismissNotificationMutation();
@@ -204,18 +204,39 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
 
   const activeLaunchPlatforms = React.useMemo(() => {
     let hasActiveLc = pendingLaunchRef.current.lc;
+    let hasSyncableLc = pendingLaunchRef.current.lc;
     let hasActiveCf = pendingLaunchRef.current.cf;
     if (!isDemoMode) {
       for (const lv of levels) {
+        if (lv.status === LevelStatus.LOCKED) continue;
         for (const p of lv.problems) {
-          if (!p.isCompleted && p.challengeState === ProblemChallengeState.CHALLENGE_ACTIVE) {
-            if (p.platform === Platform.LEETCODE) hasActiveLc = true;
-            else if (p.platform === Platform.CODEFORCES) hasActiveCf = true;
+          if (p.platform === Platform.LEETCODE) {
+            const isPlatformVerified =
+              p.verificationStatus === CompletionVerificationStatus.PLATFORM_VERIFIED ||
+              p.challengeState === ProblemChallengeState.PLATFORM_VERIFIED;
+            const isLegacyUserConfirmed =
+              p.verificationStatus === CompletionVerificationStatus.USER_CONFIRMED ||
+              p.challengeState === ProblemChallengeState.USER_CONFIRMED;
+            if (!isPlatformVerified) {
+              hasSyncableLc = true;
+            }
+            if (
+              (!p.isCompleted && p.challengeState === ProblemChallengeState.CHALLENGE_ACTIVE) ||
+              isLegacyUserConfirmed
+            ) {
+              hasActiveLc = true;
+            }
+          } else if (
+            p.platform === Platform.CODEFORCES &&
+            !p.isCompleted &&
+            p.challengeState === ProblemChallengeState.CHALLENGE_ACTIVE
+          ) {
+            hasActiveCf = true;
           }
         }
       }
     }
-    return { hasActiveLc, hasActiveCf };
+    return { hasActiveLc, hasSyncableLc, hasActiveCf };
   }, [isDemoMode, levels]);
 
   const syncCodeforcesMutate = syncCodeforcesMutation.mutateAsync;
@@ -316,7 +337,7 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
     const handleReturn = () => {
       if (document.visibilityState === 'hidden') return;
       const syncLc =
-        hasLinkedLeetCode && (activeLaunchPlatforms.hasActiveLc || pendingLaunchRef.current.lc);
+        hasLinkedLeetCode && (activeLaunchPlatforms.hasSyncableLc || pendingLaunchRef.current.lc);
       const syncCf =
         hasLinkedCodeforces && (activeLaunchPlatforms.hasActiveCf || pendingLaunchRef.current.cf);
       runAutoSync({ syncLc, syncCf });
@@ -330,7 +351,7 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
     };
   }, [
     activeLaunchPlatforms.hasActiveCf,
-    activeLaunchPlatforms.hasActiveLc,
+    activeLaunchPlatforms.hasSyncableLc,
     hasLinkedCodeforces,
     hasLinkedLeetCode,
     isDemoMode,
@@ -718,10 +739,9 @@ export function GameMapPage({ mode = 'authenticated' }: GameMapPageProps) {
         onSyncLeetCode={() => syncLeetCodeMutation.mutateAsync()}
         isSyncingLeetCode={syncLeetCodeMutation.isPending}
         hasLinkedLeetCode={hasLinkedLeetCode}
-        onConfirmLeetCode={(launchId) => confirmWebLeetCodeMutation.mutateAsync(launchId)}
         onQuickConnectLeetCode={async (username) => {
           const res = await connectLeetCodeMutation.mutateAsync(username);
-          if (activeLaunchPlatforms.hasActiveLc || pendingLaunchRef.current.lc) {
+          if (activeLaunchPlatforms.hasSyncableLc || pendingLaunchRef.current.lc) {
             runAutoSync({ syncLc: true, syncCf: false, ignoreCooldown: true });
           }
           return res;
